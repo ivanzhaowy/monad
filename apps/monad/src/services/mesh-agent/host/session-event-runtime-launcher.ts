@@ -355,9 +355,6 @@ export class MeshSessionEventRuntimeLauncher {
       consumeEvent: async (event) => {
         if (event.type === 'provider_session_identified') {
           live.providerSessionRef = event.payload.providerSessionRef;
-          // A freshly identified session file belongs wholly to this epoch — its transcript rows are
-          // live-covered from row zero. A resume start computed the real boundary before open.
-          live.providerEventsBoundary ??= 'line:0';
           this.ctx.deps.store.updateMeshSessionRef(id, event.payload.providerSessionRef);
           return;
         }
@@ -605,7 +602,7 @@ export class MeshSessionEventRuntimeLauncher {
         },
         { view: 'convenience', limit: 1 }
       );
-      if (result.state !== 'available' || result.view !== 'convenience') return 'line:0';
+      if (result.state !== 'available' || result.view !== 'convenience') return undefined;
       const trailing = result.nextCursor?.match(/^line:(\d+)$/);
       return trailing ? `line:${Number(trailing[1]) + 1}` : undefined;
     } catch {

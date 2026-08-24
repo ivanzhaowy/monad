@@ -18,7 +18,7 @@ const builtinAdapter = builtinAgentAdapters[0];
 if (!builtinAdapter) throw new Error('built-in MeshAgent adapter is required');
 const events = builtinAdapter.events;
 
-function driver(): PerTurnProviderDriver {
+function driver(providerSessionRef: string): PerTurnProviderDriver {
   return {
     processModel: 'per-turn',
     controls: { approvalResolution: false, steer: false, interrupt: false },
@@ -36,13 +36,15 @@ function driver(): PerTurnProviderDriver {
       };
     },
     async attachTurnChannel() {},
-    async accept() {},
+    async accept(_packet, sink) {
+      await sink.emit({ type: 'provider_session_identified', payload: { providerSessionRef } });
+    },
     async completeTurn() {},
     async dispose() {}
   };
 }
 
-test('a resumed provider with offset cursors pages from live events into full history', async () => {
+test('a resumed opaque-cursor provider recovers history after a transient boundary probe and re-identification', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'monad-provider-cursor-boundary-')));
   const provider = `provider-cursor-${crypto.randomUUID()}`;
   const pageRequests: unknown[] = [];
@@ -58,6 +60,9 @@ test('a resumed provider with offset cursors pages from live events into full hi
       ...events,
       readPage: async (_context, request) => {
         pageRequests.push(request);
+        if (request.view === 'convenience' && request.limit === 1) {
+          return { state: 'unavailable', reason: 'temporary' };
+        }
         if (request.view === 'raw') {
           return { state: 'available', view: 'raw', records: [], coverage: 'settled' };
         }
@@ -114,12 +119,12 @@ test('a resumed provider with offset cursors pages from live events into full hi
     createSessionRuntime: () => ({
       plan: {
         processModel: 'per-turn',
-        buildTurnLaunch: () => ({ args: ['-e', ''], cwd: root }),
+        buildTurnLaunch: () => ({ args: ['-e', "console.log('identified')"], cwd: root }),
         encodeTurnInput: () => ({ delivery: 'stdin', bytes: new Uint8Array() }),
         startup: { timeoutMs: 1_000 },
         continuation: { strategy: 'provider-session-ref' }
       },
-      driver: driver()
+      driver: driver('provider-offset-session')
     })
   };
   const configuredAgent: MeshAgentView = {
@@ -149,6 +154,7 @@ test('a resumed provider with offset cursors pages from live events into full hi
       runtimeRole: 'interactive',
       providerSessionRef: 'provider-offset-session'
     });
+    await host.input(resumed.id, { input: 'identify the provider session' });
     const live = (host as unknown as { live: Map<string, LiveMeshSession> }).live.get(resumed.id);
     if (!live) throw new Error('resumed live session is required');
 
