@@ -299,6 +299,9 @@ for (const kind of TRANSPORTS) {
         { role: 'assistant', text: 'unrelated update' },
         { role: 'assistant', text: 'managed reply' }
       ]);
+      expect(handlers.store.listMeshAgentInbox('mesh_test00000000')).toMatchObject([
+        { deliveryState: 'delivered', message: { id: 'msg_TRIGGER00000', text: 'incoming request' } }
+      ]);
       // presence-ok: a room post must not claim that the provider turn has ended.
       expect(turnEvents).toEqual([]);
     });

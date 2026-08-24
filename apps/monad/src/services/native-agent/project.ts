@@ -179,7 +179,8 @@ export function createNativeAgentProjectApi(
       if (!completed.changed) {
         store.deleteMessageAttachments(attachments.map((ref) => ref.id));
       } else {
-        store.markMeshAgentInboxConsumed(args.binding.meshSessionId, store.maxMessageSeq(sessionId));
+        const visibleSeq = store.meshAgentInboxCursor(args.binding.meshSessionId).visibleSeq;
+        if (visibleSeq > 0) store.markMeshAgentInboxConsumed(args.binding.meshSessionId, visibleSeq);
         await handlers.session.notifyManagedMeshAgentProjectMembers({
           sessionId: sessionId,
           text: noticeText,

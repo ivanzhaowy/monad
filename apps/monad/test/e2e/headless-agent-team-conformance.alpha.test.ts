@@ -437,10 +437,19 @@ for (const kind of TRANSPORTS) {
       });
 
       // Only session A's binding gets a live runtime; drive a real project post through the public
-      // native-agent HTTP surface, the same path a real managed CLI agent uses to self-consume its
-      // own post (apps/monad/src/services/native-agent/project.ts).
+      // native-agent HTTP surface after recording the input that runtime actually saw.
       const meshSessionId = 'mesh_s5cursorA001' as MeshSessionId;
       s5AttachManagedRuntime(handlers, sessionA, memberId, meshSessionId, 'codex', '/tmp/s5-workspace');
+      handlers.store.insertMessage(
+        'msg_S5VISIBLE001',
+        sessionA,
+        'visible request in A',
+        '2026-07-01T00:00:00.000Z',
+        'user'
+      );
+      handlers.store.enqueueMeshAgentInboxItem(meshSessionId, 1);
+      handlers.store.markMeshAgentInboxDelivered(meshSessionId, 1);
+      handlers.store.markMeshAgentInboxVisible(meshSessionId, 1);
       const res = await t.fetch('/v1/internal/native-agent/project/post', {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...s5BindingHeaders(meshSessionId) },
@@ -448,9 +457,9 @@ for (const kind of TRANSPORTS) {
       });
       expect(res.status).toBe(200);
 
-      // Session A's own binding advanced (self-consume on post — markMeshAgentInboxConsumed).
+      // Session A consumes only the input it actually saw before posting.
       const afterA = handlers.store.getSessionBinding(sessionA, memberId);
-      expect(afterA?.lastVisibleSeq).toBeGreaterThan(0);
+      expect(afterA?.lastVisibleSeq).toBe(1);
       // Session B's binding for the SAME canonical member is untouched — proves the cursor lives on
       // the (session, member) binding, never on the member identity itself.
       expect(handlers.store.getSessionBinding(sessionB, memberId)).toMatchObject({
