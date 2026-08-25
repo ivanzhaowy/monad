@@ -14,6 +14,7 @@ interface Job {
   if?: string;
   needs?: string | string[];
   permissions?: Record<string, string>;
+  secrets?: string | Record<string, string>;
   steps?: Step[];
   strategy?: { matrix?: { include?: Array<Record<string, string>> } };
   with?: Record<string, unknown>;
@@ -46,23 +47,27 @@ test('stable and beta publish only after Release Please creates the draft from t
     beta: {
       if: callers.beta?.if,
       needs: callers.beta?.needs,
-      permissions: callers.beta?.permissions
+      permissions: callers.beta?.permissions,
+      secrets: callers.beta?.secrets
     },
     stable: {
       if: callers.stable?.if,
       needs: callers.stable?.needs,
-      permissions: callers.stable?.permissions
+      permissions: callers.stable?.permissions,
+      secrets: callers.stable?.secrets
     }
   }).toEqual({
     beta: {
       if: "needs.release-please.outputs.release_created == 'true'",
       needs: 'release-please',
-      permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' }
+      permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' },
+      secrets: 'inherit'
     },
     stable: {
       if: "needs.release-please.outputs.release_created == 'true'",
       needs: 'release-please',
-      permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' }
+      permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' },
+      secrets: 'inherit'
     }
   });
   expect(stable.jobs?.['release-state']).toBeUndefined();
@@ -75,6 +80,7 @@ test('the post-merge workflow verifies, builds, attests, uploads, and publishes 
   const buildMatrix = release.jobs?.build?.strategy?.matrix?.include ?? [];
   const preflight = step(release, 'preflight', 'Verify release version and draft')?.run;
   const attest = step(release, 'publish', 'Attest release assets');
+  const manifest = step(release, 'publish', 'Generate signed release manifest');
   const upload = step(release, 'publish', 'Upload assets to prepared release draft');
   const publish = step(release, 'publish', 'Publish release')?.run;
 
@@ -83,6 +89,11 @@ test('the post-merge workflow verifies, builds, attests, uploads, and publishes 
   expect(preflight).toContain('gh release view');
   expect(preflight).toContain('select(.isDraft == true)');
   expect(release.jobs?.publish?.needs).toEqual(['atom-pack', 'installers']);
+  expect({ env: manifest?.env, run: manifest?.run }).toEqual({
+    env: { RELEASE_SIGNING_KEY: '$'.concat('{{ secrets.MONAD_RELEASE_SIGNING_KEY }}') },
+    run: expect.stringContaining('bun scripts/generate-release-manifest.ts')
+  });
+  expect(manifest?.run).toContain('--notes-file release-notes.md');
   expect(attest?.uses).toMatch(/^actions\/attest@[0-9a-f]{40}$/);
   expect(attest?.with?.['subject-path']).toBe('release-assets/*');
   expect(upload?.if).toBe('$'.concat('{{ !inputs.generate_notes }}'));

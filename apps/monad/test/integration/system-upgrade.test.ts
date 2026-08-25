@@ -15,6 +15,7 @@ function releaseFetch(tag = 'v9.9.9', corruptAsset?: string): typeof fetch {
   ]);
   return (async (input: string | URL | Request) => {
     const url = String(input);
+    if (url.endsWith('/release-manifest.json')) return new Response('{}', { status: 404 });
     const asset = [...files].find(([name]) => url.endsWith(`/${name}`));
     if (asset) {
       const bytes = asset[0] === corruptAsset ? new TextEncoder().encode('arcHive') : asset[1];
@@ -70,7 +71,7 @@ test.each([
   expect(upgrade.getStatus()).toMatchObject({ available, currentVersion: MONAD_VERSION, latestVersion, stage: 'idle' });
 });
 
-test('system upgrade downloads and verifies immutable GitHub release assets', async () => {
+test('system upgrade downloads and verifies trusted release assets', async () => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'monad-system-upgrade-prepare-'));
   const upgrade = createSystemUpgradeModule({
     binaryPath: '/opt/monad/bin/monad',
@@ -97,19 +98,54 @@ test('system upgrade downloads and verifies immutable GitHub release assets', as
   await rm(cacheDir, { force: true, recursive: true });
 });
 
-test('system upgrade fails closed when GitHub does not provide immutable asset digests', async () => {
+test('system upgrade fails closed when release authenticity cannot be verified', async () => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'monad-system-upgrade-digest-'));
   const upgrade = createSystemUpgradeModule({
     cacheDir,
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () =>
-      new Response(JSON.stringify({ tag_name: 'v9.9.9', immutable: false }))) as unknown as typeof fetch
+    fetch: (async (input: string | URL | Request) =>
+      String(input).endsWith('/release-manifest.json')
+        ? new Response('{}', { status: 404 })
+        : new Response(JSON.stringify({ tag_name: 'v9.9.9', immutable: false }))) as unknown as typeof fetch
   });
 
   upgrade.getStatus();
   await waitForStage(upgrade, 'ready');
   await upgrade.start();
-  expect(upgrade.getStatus().error).toContain('not immutable');
+  expect(upgrade.getStatus().error).toContain('authenticity could not be verified');
+  await rm(cacheDir, { force: true, recursive: true });
+});
+
+test('system upgrade revalidates an unverified legacy release before downloading it', async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'monad-system-upgrade-revalidate-'));
+  const trustedFetch = releaseFetch();
+  let apiChecks = 0;
+  const upgrade = createSystemUpgradeModule({
+    binaryPath: '/opt/monad/bin/monad',
+    cacheDir,
+    distTarget: 'x86_64-unknown-linux-gnu',
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/release-manifest.json')) return new Response('{}', { status: 404 });
+      if (url.endsWith('/releases/latest')) {
+        apiChecks += 1;
+        if (apiChecks === 1) return new Response(JSON.stringify({ tag_name: 'v9.9.9', immutable: false }));
+      }
+      return trustedFetch(input, init);
+    }) as typeof fetch,
+    platform: 'linux',
+    scheduleExit: () => {},
+    spawn: (() => ({ exited: Promise.resolve(0) })) as unknown as typeof Bun.spawn
+  });
+
+  upgrade.getStatus();
+  await waitForStage(upgrade, 'ready');
+  await upgrade.start();
+
+  expect({ apiChecks, status: upgrade.getStatus() }).toMatchObject({
+    apiChecks: 2,
+    status: { error: null, latestVersion: '9.9.9', stage: 'restarting' }
+  });
   await rm(cacheDir, { force: true, recursive: true });
 });
 

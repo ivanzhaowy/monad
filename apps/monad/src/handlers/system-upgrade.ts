@@ -85,7 +85,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
 
   async function start(): Promise<SystemUpgradeStatus> {
     if (installing) return status;
-    await check();
+    await check(selectedRelease?.verification === 'unverified');
     if (!selectedRelease || !status.available) return status;
     if (!prepared) await prepare();
     if (!prepared || status.stage === 'failed' || installing) return status;
@@ -139,9 +139,9 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
     return status;
   }
 
-  async function check(): Promise<void> {
+  async function check(force = false): Promise<void> {
     if (checking) return checking;
-    if (installing || status.stage === 'restarting' || (selectedRelease && status.stage === 'ready')) return;
+    if (installing || status.stage === 'restarting' || (!force && selectedRelease && status.stage === 'ready')) return;
     checking = runCheck().finally(() => {
       checking = null;
     });

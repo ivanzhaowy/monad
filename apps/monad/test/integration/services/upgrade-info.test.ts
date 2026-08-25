@@ -1,14 +1,18 @@
 import type { MonadPaths } from '@monad/environment';
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { canonicalReleaseManifest } from '@monad/utils/release-manifest';
 
 import { createUpgradeInfoMonitor } from '#/services/upgrade-info.ts';
 import { makeTestPaths } from '../../helpers.ts';
 
 const originalFetch = globalThis.fetch;
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const testTrustedKeys = { 'test-key': publicKey.export({ format: 'pem', type: 'spki' }).toString() };
 
 let root: string;
 let paths: MonadPaths;
@@ -18,12 +22,35 @@ type UpgradeInfoMonitorDeps = NonNullable<Parameters<typeof createUpgradeInfoMon
 function createTestUpgradeInfoMonitor(deps: UpgradeInfoMonitorDeps = {}) {
   return createUpgradeInfoMonitor(paths, {
     notifyUpdateAvailable: async () => false,
+    releaseTrustedKeys: testTrustedKeys,
     ...deps
   });
 }
 
 function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
+}
+
+function signedRelease(tag: string): Response {
+  const manifest = {
+    assets: [{ digest: `sha256:${'a'.repeat(64)}`, name: 'install.sh', size: 1 }],
+    channel: 'stable' as const,
+    commit: 'b'.repeat(40),
+    notes: null,
+    repository: 'Monadix-AI/monad',
+    schemaVersion: 1 as const,
+    tag,
+    version: tag.replace(/^v/, '')
+  };
+  return response({
+    manifest,
+    schemaVersion: 1,
+    signature: {
+      algorithm: 'ed25519',
+      keyId: 'test-key',
+      value: sign(null, Buffer.from(canonicalReleaseManifest(manifest)), privateKey).toString('base64')
+    }
+  });
 }
 
 async function waitFor(predicate: () => boolean | Promise<boolean>): Promise<void> {
@@ -50,13 +77,13 @@ test('upgrade info monitor normalizes release tags and persists successful check
   let requestedUrl: string | undefined;
   globalThis.fetch = (async (url: string) => {
     requestedUrl = url;
-    return response({ tag_name: 'v9.9.9' });
+    return signedRelease('v9.9.9');
   }) as unknown as typeof fetch;
 
   const monitor = await createTestUpgradeInfoMonitor();
   await waitFor(() => monitor.getUpgradeInfo()?.latestVersion === '9.9.9');
 
-  expect(requestedUrl).toBe('https://api.github.com/repos/Monadix-AI/monad/releases/latest');
+  expect(requestedUrl).toBe('https://github.com/Monadix-AI/monad/releases/latest/download/release-manifest.json');
   const cached = JSON.parse(await Bun.file(join(paths.cache, 'upgrade-info.json')).text()) as {
     latestVersion: string;
     latestVersionCheckedAt: string;
@@ -92,7 +119,7 @@ test('upgrade info monitor ignores malformed cache and empty release payloads', 
 });
 
 test('upgrade info monitor notifies once for a newer release and persists the notified version', async () => {
-  globalThis.fetch = (async () => response({ tag_name: 'v9.9.9' })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => signedRelease('v9.9.9')) as unknown as typeof fetch;
   const notifications: Array<{ latestVersion: string; currentVersion: string }> = [];
 
   const monitor = await createTestUpgradeInfoMonitor({
@@ -121,7 +148,7 @@ test('upgrade info monitor does not repeat a persisted release notification afte
       lastNotifiedVersion: '9.9.9'
     })
   );
-  globalThis.fetch = (async () => response({ tag_name: 'v9.9.9' })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => signedRelease('v9.9.9')) as unknown as typeof fetch;
   let notificationCount = 0;
 
   await createTestUpgradeInfoMonitor({
@@ -136,7 +163,7 @@ test('upgrade info monitor does not repeat a persisted release notification afte
 });
 
 test('upgrade info monitor does not notify for an older release', async () => {
-  globalThis.fetch = (async () => response({ tag_name: 'v0.0.0' })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => signedRelease('v0.0.0')) as unknown as typeof fetch;
   let notificationCount = 0;
 
   await createTestUpgradeInfoMonitor({

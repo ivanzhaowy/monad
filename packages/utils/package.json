@@ -1,12 +1,16 @@
 {
   "name": "@monad/utils",
   "version": "0.0.0",
+  "dependencies": {
+    "@monad/protocol": "workspace:*"
+  },
   "devDependencies": {
     "@monad/tsconfig": "workspace:*"
   },
   "exports": {
     ".": "./src/index.ts",
     "./release-upgrade": "./src/release-upgrade.ts",
+    "./release-manifest": "./src/release-manifest.ts",
     "./release-update": "./src/release-update.ts",
     "./release-version": "./src/release-version.ts"
   },

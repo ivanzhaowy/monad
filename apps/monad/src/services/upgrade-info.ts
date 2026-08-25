@@ -1,14 +1,13 @@
 import type { MonadPaths } from '@monad/environment';
+import type { ReleaseManifestTrustedKeys } from '@monad/utils/release-manifest';
 
 import { join } from 'node:path';
 import { MONAD_VERSION } from '@monad/protocol';
-import { isUpgradeAvailable } from '@monad/utils/release-update';
+import { isUpgradeAvailable, resolveRelease } from '@monad/utils/release-update';
 import { z } from 'zod';
 
 import { sendSystemNotification } from '#/services/system-notification.ts';
 
-const RELEASE_REPOSITORY = 'Monadix-AI/monad';
-const latestReleaseSchema = z.object({ tag_name: z.string().optional() });
 const upgradeInfoCacheSchema = z.object({
   latestVersion: z.string(),
   latestVersionCheckedAt: z.string(),
@@ -21,7 +20,9 @@ export interface UpgradeInfo {
 }
 
 interface UpgradeInfoMonitorDeps {
+  fetch?: typeof fetch;
   notifyUpdateAvailable?: (latestVersion: string, currentVersion: string) => Promise<boolean>;
+  releaseTrustedKeys?: ReleaseManifestTrustedKeys;
   settingsUrl?: string;
 }
 
@@ -33,6 +34,7 @@ export async function createUpgradeInfoMonitor(
 }> {
   let upgradeInfo: UpgradeInfo | null = null;
   let lastNotifiedVersion: string | undefined;
+  const fetchImpl = deps.fetch ?? fetch;
   const upgradeInfoCachePath = join(paths.cache, 'upgrade-info.json');
   const notifyUpdateAvailable =
     deps.notifyUpdateAvailable ??
@@ -55,26 +57,25 @@ export async function createUpgradeInfoMonitor(
 
   async function checkLatestVersion(): Promise<void> {
     try {
-      const res = await fetch(`https://api.github.com/repos/${RELEASE_REPOSITORY}/releases/latest`, {
-        headers: { 'User-Agent': `monad-daemon/${MONAD_VERSION}` }
+      const release = await resolveRelease('stable', {
+        fetch: fetchImpl,
+        trustedKeys: deps.releaseTrustedKeys,
+        userAgent: `monad-daemon/${MONAD_VERSION}`
       });
-      if (res.ok) {
-        const data = latestReleaseSchema.parse(await res.json());
-        if (data.tag_name) {
-          upgradeInfo = {
-            latestVersion: data.tag_name.replace(/^v/, ''),
-            latestVersionCheckedAt: new Date().toISOString()
-          };
-          await persist();
-          if (
-            isUpgradeAvailable(MONAD_VERSION, upgradeInfo.latestVersion) &&
-            lastNotifiedVersion !== upgradeInfo.latestVersion
-          ) {
-            const notified = await notifyUpdateAvailable(upgradeInfo.latestVersion, MONAD_VERSION);
-            if (notified) {
-              lastNotifiedVersion = upgradeInfo.latestVersion;
-              await persist();
-            }
+      if (release) {
+        upgradeInfo = {
+          latestVersion: release.version,
+          latestVersionCheckedAt: new Date().toISOString()
+        };
+        await persist();
+        if (
+          isUpgradeAvailable(MONAD_VERSION, upgradeInfo.latestVersion) &&
+          lastNotifiedVersion !== upgradeInfo.latestVersion
+        ) {
+          const notified = await notifyUpdateAvailable(upgradeInfo.latestVersion, MONAD_VERSION);
+          if (notified) {
+            lastNotifiedVersion = upgradeInfo.latestVersion;
+            await persist();
           }
         }
       }

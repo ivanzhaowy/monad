@@ -37,9 +37,15 @@ monad update --force          # 强制重装当前选择的版本
 monad doctor update           # 检查通道、Release 和上次升级日志
 ```
 
-`--check` 只报告，不修改文件。CLI 与 Web UI 会把所选 channel 解析为精确的不可变 GitHub
-Release，使用 GitHub asset digest 校验安装器和平台压缩包，再交给同一个升级 worker。worker
-会在替换可执行文件前退出守护进程，并在守护进程此前已运行时重新启动。
+`--check` 只报告，不修改文件。默认 stable 检查直接通过 GitHub Release 下载 CDN 获取
+`release-manifest.json`，不消耗匿名 GitHub REST API 配额。Monad 先使用内置发布公钥验证
+manifest 的 Ed25519 签名，再用其中签名保护的 SHA-256 digest 校验安装器和平台压缩包，最后
+交给同一个升级 worker。worker 会在替换可执行文件前退出守护进程，并在守护进程此前已运行时
+重新启动。
+
+指定 tag 使用同一份签名 manifest。GitHub 没有面向预发布版本的 `latest` 下载指针，因此 beta
+和 nightly 仍通过 prerelease 列表发现版本；发现后只接受签名 manifest，旧版发布则保留
+GitHub immutable Release 校验兼容路径。
 
 `--tag` 与 `--channel` 不能同时使用。指定 tag 属于明确操作，因此允许降级；`--force`
 只跳过“版本相同”判断，下载和校验流程保持不变。

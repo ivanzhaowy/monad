@@ -39,7 +39,9 @@ const MAX_ASSET_BYTES = 1024 * 1024 * 1024;
 const SHA256_DIGEST = /^sha256:([0-9a-f]{64})$/;
 
 export async function prepareUpgradeAssets(options: PrepareUpgradeOptions): Promise<PreparedUpgrade> {
-  if (!options.release.immutable) throw new Error(`GitHub release ${options.release.tag} is not immutable`);
+  if (options.release.verification === 'unverified') {
+    throw new Error(`release authenticity could not be verified for ${options.release.tag}`);
+  }
   const installerName = options.platform === 'win32' ? 'install.ps1' : 'install.sh';
   const archiveName = `monad-${options.distTarget}.${options.platform === 'win32' ? 'zip' : 'tar.gz'}`;
   const assets = [requireAsset(options.release, archiveName), requireAsset(options.release, installerName)];

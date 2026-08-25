@@ -34,6 +34,13 @@ function response(body: unknown, status = 200, headers?: HeadersInit): Response 
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function legacyFetch(resolve: (input: string) => Response): typeof fetch {
+  return (async (input: string | URL | Request) => {
+    const url = String(input);
+    return url.endsWith('/release-manifest.json') ? response({}, 404) : resolve(url);
+  }) as unknown as typeof fetch;
+}
+
 const preparedUpgrade: PreparedUpgrade = {
   archivePath: '/cache/staged/monad-x86_64-unknown-linux-gnu.tar.gz',
   installerPath: '/cache/staged/install.sh',
@@ -72,7 +79,7 @@ afterEach(async () => {
 test('upgrade --check --json normalizes v-prefixed release tags', async () => {
   setOutputMode({ format: 'json', quiet: false, color: false });
   const command = createUpgradeCommand({
-    fetch: (async () => response({ tag_name: `v${MONAD_VERSION}` })) as unknown as typeof fetch
+    fetch: legacyFetch(() => response({ tag_name: `v${MONAD_VERSION}` }))
   });
 
   await command.run(ctx({ check: true }, true));
@@ -94,7 +101,7 @@ test('upgrade channel prepares the resolved release and launches the shared work
     binaryPath: '/opt/monad/bin/monad',
     cacheDir,
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () => response([release('v9.9.9-beta.2', true)])) as unknown as typeof fetch,
+    fetch: legacyFetch(() => response([release('v9.9.9-beta.2', true)])),
     isDaemonRunning: async () => false,
     parentPid: 42,
     platform: 'linux',
@@ -149,8 +156,7 @@ test('upgrade verifies GitHub release assets before launching the installer', as
     binaryPath: '/opt/monad/bin/monad',
     cacheDir,
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async (input: string | URL | Request) => {
-      const url = String(input);
+    fetch: legacyFetch((url) => {
       const asset = [...files].find(([name]) => url.endsWith(`/${name}`));
       if (asset) return new Response(asset[1]);
       return response({
@@ -162,7 +168,7 @@ test('upgrade verifies GitHub release assets before launching the installer', as
           digest: `sha256:${new Bun.CryptoHasher('sha256').update(bytes).digest('hex')}`
         }))
       });
-    }) as unknown as typeof fetch,
+    }),
     isDaemonRunning: async () => false,
     parentPid: 42,
     platform: 'linux',
@@ -203,7 +209,7 @@ test('upgrade --tag installs an exact older release and rejects a simultaneous c
   const command = createUpgradeCommand({
     cacheDir: await freshCache(),
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () => response(release('v0.0.0'))) as unknown as typeof fetch,
+    fetch: legacyFetch(() => response(release('v0.0.0'))),
     isDaemonRunning: async () => false,
     prepare: async (options) => {
       tags.push(options.release.tag);
@@ -222,7 +228,7 @@ test('upgrade --force reinstalls the current exact release', async () => {
   const command = createUpgradeCommand({
     cacheDir: await freshCache(),
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () => response(release(`v${MONAD_VERSION}`))) as unknown as typeof fetch,
+    fetch: legacyFetch(() => response(release(`v${MONAD_VERSION}`))),
     isDaemonRunning: async () => false,
     prepare: async (options) => {
       tags.push(options.release.tag);
@@ -240,7 +246,7 @@ test('upgrade asks the shared worker to restart a previously running daemon', as
   const command = createUpgradeCommand({
     cacheDir: await freshCache(),
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () => response(release('v9.9.9'))) as unknown as typeof fetch,
+    fetch: legacyFetch(() => response(release('v9.9.9'))),
     isDaemonRunning: async () => true,
     platform: 'linux',
     prepare: async () => preparedUpgrade,
@@ -258,7 +264,7 @@ test('upgrade fails closed when shared asset verification fails', async () => {
   const command = createUpgradeCommand({
     cacheDir: await freshCache(),
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () => response(release('v9.9.9'))) as unknown as typeof fetch,
+    fetch: legacyFetch(() => response(release('v9.9.9'))),
     isDaemonRunning: async () => false,
     prepare: async () => {
       throw new Error('GitHub digest mismatch for install.sh');
@@ -272,7 +278,7 @@ test('upgrade forwards worker launcher failures as the process exit code', async
   const command = createUpgradeCommand({
     cacheDir: await freshCache(),
     distTarget: 'x86_64-unknown-linux-gnu',
-    fetch: (async () => response(release('v9.9.9'))) as unknown as typeof fetch,
+    fetch: legacyFetch(() => response(release('v9.9.9'))),
     isDaemonRunning: async () => false,
     prepare: async () => preparedUpgrade,
     spawn: (() => ({ exited: Promise.resolve(42) })) as unknown as typeof Bun.spawn

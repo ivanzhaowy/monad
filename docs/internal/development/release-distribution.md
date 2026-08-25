@@ -24,7 +24,11 @@ quality gate again. The `merge gate` check must be required on both `main` and `
 
 Merging the release PR creates a draft GitHub release whose body is the reviewed PR body. The
 post-merge workflow verifies that draft and its version, builds every target, attests and uploads
-the archives and installers, then publishes it. It deliberately does not rerun lint, typecheck,
+the archives and installers, generates an Ed25519-signed `release-manifest.json`, then publishes it.
+Stable and exact-tag clients fetch that manifest through `releases/.../download` rather than the
+rate-limited GitHub REST API. The manifest binds the release tag, commit, channel, notes, asset
+sizes, and SHA-256 digests; the updater derives asset URLs from the signed tag and repository rather
+than trusting remote URLs. It deliberately does not rerun lint, typecheck,
 unit, integration, E2E, installer, or upgrade tests: those belong to the release PR's required
 check. Failed build or upload jobs can be rerun against the same tag and SHA, and `release.yml` is
 also manually dispatchable for that recovery path.
@@ -43,6 +47,13 @@ Repository setup is part of the release contract:
   merges for release PRs.
 - Configure `RELEASE_PLEASE_TOKEN` with Contents and Pull Requests write access. A PR created by the
   default `GITHUB_TOKEN` does not trigger the `pull_request` CI workflow.
+- Configure `MONAD_RELEASE_SIGNING_KEY` as the PEM-encoded Ed25519 private key matching
+  `ACTIVE_RELEASE_SIGNING_KEY_ID` in `packages/utils/src/release-manifest.ts`. Keep the private key
+  in an organization-controlled secret manager and pass it to Actions only through this repository
+  secret; the workflow writes it to a mode-0600 temporary file and removes it before the job exits.
+- Rotate release keys by first shipping a manifest signed by the existing key whose binary trusts
+  both the existing and replacement public keys. Only switch the workflow signing key in the next
+  release; remove the old public key after the supported upgrade window closes.
 - Keep Actions allowed to create and approve pull requests, and grant only the per-job permissions
   declared in the workflows.
 

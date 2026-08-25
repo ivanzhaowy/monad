@@ -40,10 +40,16 @@ monad update --force          # reinstall the selected/current release
 monad doctor update           # inspect the channel, release, and last attempt log
 ```
 
-The CLI and Web UI resolve the selected channel to one exact immutable GitHub release, verify the
-installer and platform archive against GitHub's asset digests, then run the same upgrade worker.
-The worker exits the daemon before replacing the executable and restarts it when it was previously
-running.
+The default stable check downloads `release-manifest.json` through GitHub's release download CDN,
+without consuming the anonymous GitHub REST API quota. Monad verifies the manifest's Ed25519
+signature against its built-in release key, then verifies the installer and platform archive against
+the signed SHA-256 digests before running the shared upgrade worker. The worker exits the daemon
+before replacing the executable and restarts it when it was previously running.
+
+Exact tags use the same signed manifest. Beta and nightly discovery still uses GitHub's prerelease
+listing because GitHub has no `latest` download pointer for prereleases; after discovery, their
+assets are accepted only through the signed manifest (or the legacy immutable-release verification
+path for releases created before manifests were introduced).
 
 `--tag` and `--channel` are mutually exclusive. Exact tags are intentional operations and may
 downgrade the installation; `--force` still uses the release checksum and only bypasses the

@@ -322,7 +322,7 @@
     },
     "packages/protocol": {
       "name": "@monad/protocol",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "zod": "^4.4.3",
       },
@@ -363,7 +363,7 @@
     },
     "packages/sdk-atom": {
       "name": "@monad/sdk-atom",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@monad/protocol": "workspace:*",
         "zod": "^4.4.3",
@@ -376,7 +376,7 @@
     },
     "packages/sdk-experience": {
       "name": "@monad/sdk-experience",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@monad/client-rtk": "workspace:*",
         "@monad/protocol": "workspace:*",
@@ -455,6 +455,9 @@
     "packages/utils": {
       "name": "@monad/utils",
       "version": "0.0.0",
+      "dependencies": {
+        "@monad/protocol": "workspace:*",
+      },
       "devDependencies": {
         "@monad/tsconfig": "workspace:*",
       },
