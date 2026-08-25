@@ -121,6 +121,58 @@ test('HTTP transport captures Developer Mode for primary access logs when it sta
   ]);
 });
 
+test('HTTP transport exposes the original exception only to local Developer Mode requests', async () => {
+  const route = '/unit-developer-error';
+  const build = (developerMode: boolean) =>
+    createHttpTransport(buildHandlers(mockModel()), { developerMode }).get(route, () => {
+      throw new Error('database is locked');
+    });
+
+  const [ordinary, localDeveloper, remoteDeveloper] = await Promise.all([
+    build(false).handle(new Request(`http://localhost${route}`)),
+    build(true).handle(new Request(`http://localhost${route}`)),
+    build(true).handle(new Request(`https://monad.example${route}`))
+  ]);
+  const ordinaryBody = (await ordinary.json()) as Record<string, unknown>;
+  const localBody = (await localDeveloper.json()) as Record<string, unknown>;
+  const remoteBody = (await remoteDeveloper.json()) as Record<string, unknown>;
+
+  const observed: unknown = {
+    ordinary: { ...ordinaryBody, requestId: '<request-id>' },
+    localDeveloper: {
+      ...localBody,
+      requestId: '<request-id>',
+      details: {
+        api: (localBody.details as { api: string }).api,
+        daemonError: String((localBody.details as { daemonError: string }).daemonError).split('\n')[0]
+      }
+    },
+    remoteDeveloper: { ...remoteBody, requestId: '<request-id>' }
+  };
+
+  expect(observed).toEqual({
+    ordinary: {
+      code: 'INTERNAL',
+      error: 'internal server error',
+      requestId: '<request-id>',
+      retryable: false
+    },
+    localDeveloper: {
+      code: 'INTERNAL',
+      details: { api: 'GET /unit-developer-error', daemonError: 'Error: database is locked' },
+      error: 'internal server error',
+      requestId: '<request-id>',
+      retryable: false
+    },
+    remoteDeveloper: {
+      code: 'INTERNAL',
+      error: 'internal server error',
+      requestId: '<request-id>',
+      retryable: false
+    }
+  });
+});
+
 test('JSON-RPC transport logs handler exceptions with exception stacks', async () => {
   const records = captureErrorLogs();
   const replies: unknown[] = [];

@@ -1,6 +1,48 @@
 import { expect, test } from 'bun:test';
 
-import { daemonApiUrl, nextDaemonRestartObservation, resolveConnection } from '../../src/lib/monad-store.ts';
+import {
+  apiErrorToastDetail,
+  daemonApiUrl,
+  nextDaemonRestartObservation,
+  resolveConnection
+} from '../../src/lib/monad-store.ts';
+
+test('API error detail identifies the endpoint and surfaces daemon developer diagnostics', () => {
+  expect(
+    apiErrorToastDetail(
+      {
+        code: 'INTERNAL',
+        details: { api: 'PATCH /v1/settings', daemonError: 'Error: database is locked' },
+        message: 'internal server error',
+        raw: {
+          code: 'INTERNAL',
+          details: { api: 'PATCH /v1/settings', daemonError: 'Error: database is locked' },
+          error: 'internal server error',
+          requestId: 'req_123456789012',
+          retryable: false
+        },
+        requestId: 'req_123456789012',
+        retryable: false,
+        status: 500
+      },
+      { endpoint: 'updateSettings' }
+    )
+  ).toEqual({
+    api: 'PATCH /v1/settings',
+    code: 'INTERNAL',
+    daemonError: 'Error: database is locked',
+    message: 'internal server error',
+    raw: {
+      code: 'INTERNAL',
+      details: { api: 'PATCH /v1/settings', daemonError: 'Error: database is locked' },
+      error: 'internal server error',
+      requestId: 'req_123456789012',
+      retryable: false
+    },
+    requestId: 'req_123456789012',
+    status: 500
+  });
+});
 
 test('daemon restart observation reloads only after an outage followed by recovery', () => {
   expect([

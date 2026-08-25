@@ -149,6 +149,7 @@ export interface HttpTransportOptions {
 
 const LOCALHOST = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const LOOPBACK_ORIGIN_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+const DEVELOPER_ERROR_LIMIT = 512;
 
 const CORS_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
 const CORS_HEADERS_ALLOWED = 'content-type, authorization, idempotency-key, x-monad-agent-id, x-monad-session-id';
@@ -228,6 +229,19 @@ function jsonResponse(status: number, body: HttpError, request?: Request): Respo
   });
 }
 
+function localDeveloperErrorDetails(
+  error: unknown,
+  request: Request
+): { api: string; daemonError: string } | undefined {
+  const url = new URL(request.url);
+  if (!LOOPBACK_ORIGIN_HOSTS.has(url.hostname)) return undefined;
+  const text = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  return {
+    api: `${request.method} ${url.pathname}`,
+    daemonError: text.slice(0, DEVELOPER_ERROR_LIMIT)
+  };
+}
+
 /**
  * Constant-time token comparison. Protects against timing side-channels that let an
  * attacker enumerate token characters by observing response latency differences.
@@ -303,6 +317,11 @@ export function createHttpTransport(
       const url = new URL(request.url);
       const durationMs = t0 !== undefined ? Math.round(performance.now() - t0) : undefined;
       const mapped = mapPublicError(error, requestId, typeof code === 'string' ? code : undefined);
+      const developerDetails =
+        developerModeEnabled && mapped.status >= 500 ? localDeveloperErrorDetails(error, request) : undefined;
+      if (developerDetails) {
+        mapped.descriptor.details = { ...mapped.descriptor.details, ...developerDetails };
+      }
       logHttpCall(
         request.method,
         url.pathname,

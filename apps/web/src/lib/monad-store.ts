@@ -39,7 +39,7 @@ function compactRaw(raw: unknown): unknown {
 
   const record = raw as Record<string, unknown>;
   const compact: Record<string, unknown> = {};
-  for (const key of ['type', 'on', 'property', 'message', 'error', 'code']) {
+  for (const key of ['type', 'on', 'property', 'message', 'error', 'code', 'retryable', 'requestId', 'details']) {
     if (record[key] !== undefined) compact[key] = record[key];
   }
   if (Array.isArray(record.errors)) {
@@ -92,12 +92,18 @@ function toastMessageForApiError(err: MonadApiError): string {
   return truncate(err.message, 220);
 }
 
-function toastDetailForApiError(err: MonadApiError): unknown {
+export function apiErrorToastDetail(err: MonadApiError, meta: { endpoint?: string } = {}): unknown {
   const parsed = parsedPayloadFromApiError(err);
+  const daemonApi = err.details?.api;
+  const daemonError = err.details?.daemonError;
+  const api = typeof daemonApi === 'string' ? daemonApi : meta.endpoint;
   return {
+    ...(api ? { api } : {}),
     message: toastMessageForApiError(err),
     ...(err.status !== undefined ? { status: err.status } : {}),
     ...(err.code ? { code: err.code } : {}),
+    ...(err.requestId ? { requestId: err.requestId } : {}),
+    ...(typeof daemonError === 'string' ? { daemonError } : {}),
     raw: compactRaw(parsed ?? err.raw)
   };
 }
@@ -254,9 +260,9 @@ export function createMonadRuntime(conn: MonadConnectionConfig) {
   });
   const store = createMonadStore({
     client,
-    onApiError: (err) => {
+    onApiError: (err, meta) => {
       if (shouldSuppressApiErrorDuringUpgrade(err)) return;
-      toast.error(toastMessageForApiError(err), { detail: toastDetailForApiError(err) });
+      toast.error(toastMessageForApiError(err), { detail: apiErrorToastDetail(err, meta) });
     }
   });
 
