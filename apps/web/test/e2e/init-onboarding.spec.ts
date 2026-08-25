@@ -197,7 +197,12 @@ test.describe('init onboarding', () => {
 
     await page.goto('/init');
     await page.getByRole('button', { name: /Configure Monad Mesh/ }).click();
+    const authResponse = page.waitForResponse((response) => {
+      const path = new URL(response.url()).pathname.replace('/api/v1', '/v1');
+      return response.request().method() === 'POST' && path === '/v1/mesh/agents/codex/auth/start';
+    });
     await page.getByRole('button', { name: 'Connect' }).click();
+    expect((await authResponse).status()).toBe(200);
     await expect(page.getByText('1 MeshAgent connected.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue →' }).click();
 
