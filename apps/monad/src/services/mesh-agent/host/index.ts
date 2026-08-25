@@ -450,6 +450,9 @@ export class MeshAgentHost {
   async sessionUsage(id: string): Promise<MeshAgentSessionUsage | null> {
     const row = this.deps.store.getMeshSession(id);
     if (!row) throw new Error(`MeshAgent session not found: ${id}`);
+    if (row.state === 'starting' || row.state === 'running') {
+      return this.deps.store.getMeshSessionUsageSnapshot(id);
+    }
     const adapter = getMeshAgentProviderAdapter(row.provider);
     if (!adapter.sessionUsage) return null;
     if (!row.providerSessionRef) return null;

@@ -35,6 +35,11 @@ function nonnegativeNumber(record: Record<string, unknown>, key: string): number
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+function codexProviderSessionBusy(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /thread\b.*\balready has an active writer/i.test(message);
+}
+
 export function codexSessionUsageFromNotification(value: unknown): MeshAgentSessionUsage | undefined {
   const message = object(value);
   if (message?.method !== 'thread/tokenUsage/updated') return undefined;
@@ -123,7 +128,7 @@ export async function readCodexSessionUsage(
         if (response?.id === 2 && object(response.error)) {
           const error = object(response.error);
           const errorMessage = typeof error?.message === 'string' ? error.message : 'unknown error';
-          if (codexProviderSessionUnavailable(errorMessage)) return null;
+          if (codexProviderSessionUnavailable(errorMessage) || codexProviderSessionBusy(errorMessage)) return null;
           throw new Error(`Codex thread/resume failed: ${errorMessage}`);
         }
       }

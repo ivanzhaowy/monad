@@ -131,3 +131,37 @@ test('Codex archived sessions return no usage instead of leaking thread/resume e
 
   expect({ killed, usage }).toEqual({ killed: true, usage: null });
 });
+
+test('Codex sessions with an active writer return no usage instead of failing the observation panel', async () => {
+  let killed = false;
+  const usage = await readCodexSessionUsage(
+    {
+      providerSessionRef: 'thread-active',
+      workingPath: '/workspace',
+      executable: '/bin/codex'
+    },
+    {
+      spawn: () => ({
+        stdin: { write: () => {} },
+        stdout: new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                `${JSON.stringify({
+                  id: 2,
+                  error: { message: 'thread thread-active already has an active writer' }
+                })}\n`
+              )
+            );
+            controller.close();
+          }
+        }),
+        kill: () => {
+          killed = true;
+        }
+      })
+    }
+  );
+
+  expect({ killed, usage }).toEqual({ killed: true, usage: null });
+});

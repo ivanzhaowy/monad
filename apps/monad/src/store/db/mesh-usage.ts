@@ -41,6 +41,12 @@ interface SessionUsageSnapshotRow {
   total: number;
 }
 
+interface SessionUsageRow {
+  input: number;
+  output: number;
+  total: number;
+}
+
 export function replaceMeshAgentUsageSnapshot(sqlite: Database, input: MeshAgentUsageResponse): void {
   const snapshot = meshAgentUsageResponseSchema.parse(input);
   sqlite.transaction(() => {
@@ -111,6 +117,15 @@ export function upsertMeshSessionUsageSnapshot(
       $output: usage.output,
       $checkedAt: checkedAt
     });
+}
+
+export function getMeshSessionUsageSnapshot(sqlite: Database, meshSessionId: string): MeshAgentSessionUsage | null {
+  const row = sqlite
+    .query<SessionUsageRow, [string]>(
+      'SELECT total, input, output FROM mesh_session_usage_snapshots WHERE mesh_session_id = ?1'
+    )
+    .get(meshSessionId);
+  return row ? meshAgentSessionUsageSchema.parse(row) : null;
 }
 
 export function listMeshUsageOverview(

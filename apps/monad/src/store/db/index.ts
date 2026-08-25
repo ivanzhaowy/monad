@@ -124,7 +124,12 @@ import {
   updateMeshSessionRef,
   upsertMeshSession
 } from './mesh-sessions.ts';
-import { listMeshUsageOverview, replaceMeshAgentUsageSnapshot, upsertMeshSessionUsageSnapshot } from './mesh-usage.ts';
+import {
+  getMeshSessionUsageSnapshot,
+  listMeshUsageOverview,
+  replaceMeshAgentUsageSnapshot,
+  upsertMeshSessionUsageSnapshot
+} from './mesh-usage.ts';
 import {
   assertReplyTarget,
   type CreateMessageInput,
@@ -1174,6 +1179,10 @@ export class Store {
   ): void {
     const projectId = this.getSession(session.transcriptTargetId)?.projectId ?? null;
     upsertMeshSessionUsageSnapshot(this.sqlite, session, projectId, usage, checkedAt);
+  }
+
+  getMeshSessionUsageSnapshot(meshSessionId: string) {
+    return getMeshSessionUsageSnapshot(this.sqlite, meshSessionId);
   }
 
   listMeshUsageOverview(checkedAt?: string) {

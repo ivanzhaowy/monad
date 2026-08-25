@@ -86,32 +86,38 @@ test('Mesh usage snapshots replace provider records and update normalized sessio
   store.upsertMeshSessionUsageSnapshot(session, { total: 100, input: 70, output: 30 }, '2026-08-03T00:03:00.000Z');
   store.upsertMeshSessionUsageSnapshot(session, { total: 150, input: 100, output: 50 }, '2026-08-03T00:04:00.000Z');
 
-  expect(store.listMeshUsageOverview('2026-08-03T00:05:00.000Z')).toEqual({
-    checkedAt: '2026-08-03T00:05:00.000Z',
-    providerUsage: [
-      {
-        agentName: 'codex',
-        provider: 'codex',
-        checkedAt: '2026-08-03T00:02:00.000Z',
-        records: [{ name: 'weekly', current: 60, max: 200, resetAt: '2026-08-10T00:00:00.000Z' }]
-      }
-    ],
-    sessionUsage: [
-      {
-        meshSessionId: 'mesh_usage0000001',
-        sessionId: 'ses_usagesess001',
-        sessionTitle: 'Usage project session',
-        projectId: 'prj_usageproj001',
-        projectMemberId: 'pmem_usageagent001',
-        agentName: 'pmem_usageagent001',
-        agentDisplayName: 'Research agent',
-        provider: 'codex',
-        checkedAt: '2026-08-03T00:04:00.000Z',
-        total: 150,
-        input: 100,
-        output: 50
-      }
-    ]
+  expect({
+    session: store.getMeshSessionUsageSnapshot(session.id),
+    overview: store.listMeshUsageOverview('2026-08-03T00:05:00.000Z')
+  }).toEqual({
+    session: { total: 150, input: 100, output: 50 },
+    overview: {
+      checkedAt: '2026-08-03T00:05:00.000Z',
+      providerUsage: [
+        {
+          agentName: 'codex',
+          provider: 'codex',
+          checkedAt: '2026-08-03T00:02:00.000Z',
+          records: [{ name: 'weekly', current: 60, max: 200, resetAt: '2026-08-10T00:00:00.000Z' }]
+        }
+      ],
+      sessionUsage: [
+        {
+          meshSessionId: 'mesh_usage0000001',
+          sessionId: 'ses_usagesess001',
+          sessionTitle: 'Usage project session',
+          projectId: 'prj_usageproj001',
+          projectMemberId: 'pmem_usageagent001',
+          agentName: 'pmem_usageagent001',
+          agentDisplayName: 'Research agent',
+          provider: 'codex',
+          checkedAt: '2026-08-03T00:04:00.000Z',
+          total: 150,
+          input: 100,
+          output: 50
+        }
+      ]
+    }
   });
   store.close();
 });

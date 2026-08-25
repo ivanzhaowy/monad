@@ -79,7 +79,7 @@ test('MeshAgent auth status probes use the bounded host timeout', async () => {
   }
 });
 
-test('MeshAgent session usage is rebuilt by the adapter for every request', async () => {
+test('MeshAgent session usage reads live snapshots and rebuilds terminal sessions', async () => {
   const provider = `session-usage-${Date.now()}`;
   const runtimeAgentName = `pmem_${provider}`;
   let reads = 0;
@@ -139,16 +139,47 @@ test('MeshAgent session usage is rebuilt by the adapter for every request', asyn
     updatedAt: '2026-07-30T00:00:00.000Z',
     exitedAt: '2026-07-30T00:00:00.000Z'
   });
+  store.upsertMeshSession({
+    id: 'mesh_liveusage0001',
+    transcriptTargetId: 'ses_sessionusage01',
+    agentName: runtimeAgentName,
+    provider,
+    workingPath: '/tmp',
+    runtimeRole: 'interactive',
+    agentRuntimeId: null,
+    agentRuntimeTokenHash: null,
+    lastDeliveredSeq: 0,
+    lastVisibleSeq: 0,
+    state: 'running',
+    pid: 42,
+    providerSessionRef: 'thread-active',
+    outputSnapshot: '',
+    exitCode: null,
+    startedAt: '2026-07-30T00:00:00.000Z',
+    updatedAt: '2026-07-30T00:00:00.000Z',
+    exitedAt: null
+  });
+  const liveRow = store.getMeshSession('mesh_liveusage0001');
+  if (!liveRow) throw new Error('live usage fixture is required');
+  store.upsertMeshSessionUsageSnapshot(liveRow, { total: 9, input: 7, output: 2 });
   const host = new MeshAgentHost({
     store,
     bus: new EventBus(),
     agents: async () => [agent(provider)]
   });
   try {
-    expect([await host.sessionUsage('mesh_sessionusage01'), await host.sessionUsage('mesh_sessionusage01')]).toEqual([
-      { total: 1, input: 1, output: 0 },
-      { total: 2, input: 2, output: 0 }
-    ]);
+    expect({
+      live: await host.sessionUsage('mesh_liveusage0001'),
+      terminal: [await host.sessionUsage('mesh_sessionusage01'), await host.sessionUsage('mesh_sessionusage01')],
+      reads
+    }).toEqual({
+      live: { total: 9, input: 7, output: 2 },
+      terminal: [
+        { total: 1, input: 1, output: 0 },
+        { total: 2, input: 2, output: 0 }
+      ],
+      reads: 2
+    });
   } finally {
     await host.stopAll();
     unregisterAgentAdapterImpl(provider);
