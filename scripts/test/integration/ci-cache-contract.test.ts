@@ -104,6 +104,7 @@ test('every Bun dependency install restores the package cache first', async () =
     { cacheConfigured: true, job: 'npm-publish.yml:publish' },
     { cacheConfigured: true, job: 'release.yml:atom-pack' },
     { cacheConfigured: true, job: 'release.yml:build' },
+    { cacheConfigured: true, job: 'release.yml:publish' },
     { cacheConfigured: true, job: 'sandbox-vm-real.yml:linux-kvm' },
     { cacheConfigured: true, job: 'sandbox-vm-real.yml:macos-vfkit' },
     { cacheConfigured: true, job: 'sandbox-vm-real.yml:windows-hyperv' }
@@ -333,13 +334,26 @@ test('every Windows job drops Defender scanning before it writes to disk', async
   });
 });
 
-test('post-merge publishing no longer receives quality-gate cache credentials', async () => {
+test('post-merge publishing receives only its release signing credential', async () => {
   const releasePlease = Bun.YAML.parse(await Bun.file(join(workflowsDir, 'release-please.yml')).text()) as Workflow;
   const release = Bun.YAML.parse(await Bun.file(join(workflowsDir, 'release.yml')).text()) as Workflow;
 
-  expect(release.on?.workflow_call?.secrets).toBeUndefined();
-  expect(release.jobs?.['ci-gate']).toBeUndefined();
-  expect(releasePlease.jobs?.['release-assets']?.secrets).toBeUndefined();
+  expect({
+    calledSecrets: release.on?.workflow_call?.secrets,
+    callerSecrets: releasePlease.jobs?.['release-assets']?.secrets,
+    ciGate: release.jobs?.['ci-gate']
+  }).toEqual({
+    calledSecrets: {
+      MONAD_RELEASE_SIGNING_KEY: {
+        description: 'Ed25519 private key used to sign release-manifest.json.',
+        required: true
+      }
+    },
+    callerSecrets: {
+      MONAD_RELEASE_SIGNING_KEY: '$'.concat('{{ secrets.MONAD_RELEASE_SIGNING_KEY }}')
+    },
+    ciGate: undefined
+  });
 });
 
 test('stable releases build only after Release Please creates the draft from the merged PR', async () => {

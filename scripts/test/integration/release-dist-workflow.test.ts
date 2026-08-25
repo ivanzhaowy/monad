@@ -39,6 +39,9 @@ const releaseSmoke = await parseWorkflow('release-smoke.yml');
 const ci = await parseWorkflow('ci.yml');
 const step = (workflow: Workflow, job: string, name: string): Step | undefined =>
   workflow.jobs?.[job]?.steps?.find((candidate) => candidate.name === name);
+const releaseSigningSecret = {
+  MONAD_RELEASE_SIGNING_KEY: '$'.concat('{{ secrets.MONAD_RELEASE_SIGNING_KEY }}')
+};
 
 test('stable and beta publish only after Release Please creates the draft from the merged PR', () => {
   const callers = { beta: beta.jobs?.['release-assets'], stable: stable.jobs?.['release-assets'] };
@@ -61,13 +64,13 @@ test('stable and beta publish only after Release Please creates the draft from t
       if: "needs.release-please.outputs.release_created == 'true'",
       needs: 'release-please',
       permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' },
-      secrets: 'inherit'
+      secrets: releaseSigningSecret
     },
     stable: {
       if: "needs.release-please.outputs.release_created == 'true'",
       needs: 'release-please',
       permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' },
-      secrets: 'inherit'
+      secrets: releaseSigningSecret
     }
   });
   expect(stable.jobs?.['release-state']).toBeUndefined();
@@ -150,6 +153,7 @@ test('nightly gates only unit and integration before generating notes and publis
 
   expect(quality?.with).toEqual({ nightly: true, sha: '$'.concat('{{ needs.check.outputs.sha }}') });
   expect(caller?.needs).toEqual(['check', 'quality']);
+  expect(caller?.secrets).toEqual(releaseSigningSecret);
   expect(caller?.with?.generate_notes).toBe(true);
   expect(ci.jobs?.checks?.if).toBe('$'.concat('{{ !inputs.nightly }}'));
   expect(ci.jobs?.['dist-tail']?.if).toBe('$'.concat('{{ !inputs.release_validation && !inputs.nightly }}'));
