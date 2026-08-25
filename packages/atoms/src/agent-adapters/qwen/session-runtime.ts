@@ -20,6 +20,8 @@ const CAPABILITIES: MeshAgentRuntimeCapabilities = {
   sessionReopen: true
 };
 
+class QwenSessionUnavailableError extends Error {}
+
 function line(value: unknown): string {
   return `${JSON.stringify(value)}\n`;
 }
@@ -32,6 +34,13 @@ function turnText(input: MeshAgentTurnInput): string {
 
 export class QwenSessionEventDriver implements ResidentProviderDriver {
   readonly processModel = 'resident' as const;
+  readonly sessionResume = {
+    replacement: 'reject',
+    classifyFailure: (error: unknown) =>
+      error instanceof QwenSessionUnavailableError
+        ? { kind: 'provider-session-unavailable' as const, message: error.message }
+        : undefined
+  } as const;
   readonly controls = {
     approvalResolution: { resolve: (resolution) => this.resolveApproval(resolution) },
     steer: { send: (input) => this.sendTurn(input) },
@@ -43,6 +52,7 @@ export class QwenSessionEventDriver implements ResidentProviderDriver {
   private pending = '';
   private decoder = new TextDecoder();
   private requestSequence = 0;
+  private resuming = false;
   private readonly approvals = new Map<string, Record<string, unknown>>();
 
   async openSession() {
@@ -52,6 +62,7 @@ export class QwenSessionEventDriver implements ResidentProviderDriver {
   async attachChannel(channel: SessionEventChannel, context: SessionEventChannelContext) {
     this.channel = channel;
     this.providerSessionRef = context.providerSessionRef;
+    this.resuming = context.providerSessionRef !== undefined;
     this.parserContext = { stdin: { write: (value) => void channel.send(value) } };
     await channel.send(
       line({
@@ -86,9 +97,19 @@ export class QwenSessionEventDriver implements ResidentProviderDriver {
         const providerSessionRef = event.payload.providerSessionRef;
         if (typeof providerSessionRef === 'string' && providerSessionRef) {
           this.providerSessionRef = providerSessionRef;
+          this.resuming = false;
           await sink.emit({ type: 'provider_session_identified', payload: { providerSessionRef } });
         }
         continue;
+      }
+      if (
+        this.resuming &&
+        event.type === 'provider_error' &&
+        (event.payload.code === 'session_not_found' || event.payload.code === 'session_archived')
+      ) {
+        throw new QwenSessionUnavailableError(
+          typeof event.payload.message === 'string' ? event.payload.message : 'Qwen session is unavailable'
+        );
       }
       if (event.type === 'approval_requested') {
         this.approvals.set(String(event.payload.requestId), event.payload);
@@ -105,6 +126,7 @@ export class QwenSessionEventDriver implements ResidentProviderDriver {
     this.channel = undefined;
     this.parserContext = undefined;
     this.providerSessionRef = undefined;
+    this.resuming = false;
   }
 
   private async resolveApproval(resolution: { requestId: string; allow: boolean; reason?: string }): Promise<void> {

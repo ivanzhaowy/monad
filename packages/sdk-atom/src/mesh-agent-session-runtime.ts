@@ -102,6 +102,16 @@ export interface DriverReady {
   providerSessionRef?: string;
 }
 
+export interface ProviderSessionResumeFailure {
+  kind: 'provider-session-unavailable';
+  message: string;
+}
+
+export interface ProviderSessionResumeContract {
+  classifyFailure(error: unknown): ProviderSessionResumeFailure | undefined;
+  replacement: 'reject' | 'accept-provider-cold-start';
+}
+
 export interface TurnProcessResult {
   exitCode: number | null;
   signal?: NodeJS.Signals;
@@ -117,6 +127,7 @@ export interface ProviderDriverControls {
 
 export interface ProviderDriverBase {
   controls: ProviderDriverControls;
+  sessionResume: ProviderSessionResumeContract;
   openSession(context: DriverContext): Promise<DriverReady>;
   accept(packet: SessionEventPacket, sink: MeshAgentEventSink): Promise<void>;
   dispose(): Promise<void>;

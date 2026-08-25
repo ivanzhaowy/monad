@@ -22,6 +22,7 @@ function driver(providerSessionRef: string): PerTurnProviderDriver {
   return {
     processModel: 'per-turn',
     controls: { approvalResolution: false, steer: false, interrupt: false },
+    sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
     async openSession() {
       return {
         capabilities: {

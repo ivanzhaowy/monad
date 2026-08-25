@@ -416,6 +416,65 @@ test('OpenClaw resident driver owns handshake, session, turn, and approval frame
   ]);
 });
 
+test('OpenClaw classifies a rejected sessions.resolve request as an unavailable native session', async () => {
+  const definition = openClawMeshAgentAdapter.createSessionRuntime?.(agent, {
+    workingPath: '/tmp/project',
+    providerSessionRef: 'agent:main:missing'
+  });
+  if (definition?.driver.processModel !== 'resident') throw new Error('OpenClaw resident runtime required');
+  const sent: string[] = [];
+  await definition.driver.attachChannel(
+    {
+      async send(frame) {
+        sent.push(String(frame));
+      },
+      async close() {}
+    },
+    { providerSessionRef: 'agent:main:missing' }
+  );
+  await definition.driver.accept(
+    {
+      source: 'provider-channel',
+      bytes: new TextEncoder().encode(
+        JSON.stringify({ type: 'event', event: 'connect.challenge', payload: { nonce: 'n' } })
+      ),
+      receivedAt: '2026-08-25T00:00:00.000Z'
+    },
+    { async emit() {} }
+  );
+  const connect = JSON.parse(sent[0] as string) as { id: string };
+  await definition.driver.accept(
+    {
+      source: 'provider-channel',
+      bytes: new TextEncoder().encode(JSON.stringify({ type: 'res', id: connect.id, ok: true, payload: {} })),
+      receivedAt: '2026-08-25T00:00:01.000Z'
+    },
+    { async emit() {} }
+  );
+  const resolve = JSON.parse(sent[1] as string) as { id: string };
+  await definition.driver.accept(
+    {
+      source: 'provider-channel',
+      bytes: new TextEncoder().encode(
+        JSON.stringify({
+          type: 'res',
+          id: resolve.id,
+          ok: false,
+          error: { code: 'INVALID_REQUEST', message: 'No session found: agent:main:missing' }
+        })
+      ),
+      receivedAt: '2026-08-25T00:00:02.000Z'
+    },
+    { async emit() {} }
+  );
+  const error = await definition.driver.sendTurn({ text: 'hello', attachments: [] }).catch((caught) => caught);
+
+  expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+    kind: 'provider-session-unavailable',
+    message: 'No session found: agent:main:missing'
+  });
+});
+
 test('OpenClaw projects only the target chat stream and deduplicates its parallel assistant surface', () => {
   const projector = openClawMeshAgentAdapter.events.createLiveProjector?.({
     id: 'mesh-openclaw',

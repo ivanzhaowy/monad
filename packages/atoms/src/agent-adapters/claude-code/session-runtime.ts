@@ -22,7 +22,10 @@ type PendingControl = {
 
 type ClaudeCodeSessionDriverOptions = {
   parseOutput(chunk: string): MeshAgentOutputEvent[];
+  providerSessionRef?: string;
 };
+
+class ClaudeCodeSessionUnavailableError extends Error {}
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -48,6 +51,13 @@ function userMessage(input: MeshAgentTurnInput): SDKUserMessage {
 
 export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
   readonly processModel = 'resident' as const;
+  readonly sessionResume = {
+    replacement: 'reject',
+    classifyFailure: (error: unknown) =>
+      error instanceof ClaudeCodeSessionUnavailableError
+        ? { kind: 'provider-session-unavailable' as const, message: error.message }
+        : undefined
+  } as const;
   readonly controls = {
     approvalResolution: false,
     steer: { send: (input: MeshAgentTurnInput) => this.sendInput(input) },
@@ -59,11 +69,13 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
   private readonly pendingControls = new Map<string, PendingControl>();
   private readonly decoders = {
     'provider-channel': new TextDecoder(),
-    stdout: new TextDecoder()
+    stdout: new TextDecoder(),
+    stderr: new TextDecoder()
   };
   private readonly pending = {
     'provider-channel': '',
-    stdout: ''
+    stdout: '',
+    stderr: ''
   };
 
   constructor(private readonly options: ClaudeCodeSessionDriverOptions) {}
@@ -94,9 +106,25 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
   }
 
   async accept(packet: SessionEventPacket, sink: MeshAgentEventSink): Promise<void> {
-    if (packet.source === 'stderr') return;
     const source = packet.source;
     this.pending[source] += this.decoders[source].decode(packet.bytes, { stream: true });
+    if (source === 'stderr') {
+      const expected = this.options.providerSessionRef
+        ? `No conversation found with session ID ${this.options.providerSessionRef}`
+        : undefined;
+      const unavailable = this.pending.stderr
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/^Error:\s*/, ''))
+        .includes(expected ?? '');
+      if (unavailable) {
+        const message = this.pending.stderr.trim();
+        this.pending.stderr = '';
+        throw new ClaudeCodeSessionUnavailableError(message);
+      }
+      const boundary = this.pending.stderr.lastIndexOf('\n');
+      if (boundary >= 0) this.pending.stderr = this.pending.stderr.slice(boundary + 1);
+      return;
+    }
     const boundary = this.pending[source].lastIndexOf('\n');
     if (boundary < 0) return;
     const complete = this.pending[source].slice(0, boundary + 1);

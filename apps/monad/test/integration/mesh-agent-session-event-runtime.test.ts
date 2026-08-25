@@ -47,6 +47,7 @@ function driver(processModel: 'resident' | 'per-turn'): MeshAgentProviderDriver 
   const base = {
     processModel,
     controls,
+    sessionResume: { replacement: 'reject', classifyFailure: (_error: unknown) => undefined } as const,
     async openSession() {
       return {
         capabilities: {
@@ -1032,6 +1033,109 @@ describe('generic session-event runtime executor', () => {
         error: { code: 'session_event_runtime_failed', retryable: false }
       }
     });
+  });
+
+  test('preserves an adapter-classified unavailable resume as a stable runtime failure', async () => {
+    const unavailable = new Error('provider-specific missing session');
+    const residentDriver = driver('resident');
+    residentDriver.accept = async () => {
+      throw unavailable;
+    };
+    residentDriver.sessionResume = {
+      replacement: 'reject',
+      classifyFailure: (error) =>
+        error === unavailable
+          ? { kind: 'provider-session-unavailable', message: 'native session is unavailable' }
+          : undefined
+    };
+    const executor = new SessionEventRuntimeExecutor({
+      definition: {
+        plan: {
+          processModel: 'resident',
+          launch: { args: ['serve'], cwd: '/workspace' },
+          channel: { kind: 'child-stdio' },
+          startup: { timeoutMs: 1_000 }
+        },
+        driver: residentDriver
+      },
+      executable: '/bin/provider',
+      allowedWorkingRoot: '/workspace',
+      workingPath: '/workspace',
+      providerSessionRef: 'missing-session',
+      resourceFactory: {
+        async start() {
+          return activation({ packets: ['resume failed'], pending: true });
+        }
+      },
+      createObservationEpoch: () => 'epoch-1',
+      captureRaw: async () => {},
+      consumeEvent: async () => {}
+    });
+
+    await executor.open();
+    await Bun.sleep(0);
+
+    expect(executor.snapshot().lifecycle).toEqual({
+      state: 'terminal',
+      termination: {
+        kind: 'failed',
+        at: expect.any(String),
+        error: {
+          code: 'provider_session_unavailable',
+          message: 'native session is unavailable',
+          retryable: false
+        }
+      }
+    });
+  });
+
+  test('accepts a replacement provider identity only when the adapter declares provider cold-start fallback', async () => {
+    const residentDriver = driver('resident');
+    residentDriver.sessionResume = {
+      replacement: 'accept-provider-cold-start',
+      classifyFailure: () => undefined
+    };
+    residentDriver.accept = async (_packet, sink) => {
+      await sink.emit({
+        type: 'provider_session_identified',
+        payload: { providerSessionRef: 'fresh-provider-session' }
+      });
+    };
+    const executor = new SessionEventRuntimeExecutor({
+      definition: {
+        plan: {
+          processModel: 'resident',
+          launch: { args: ['serve'], cwd: '/workspace' },
+          channel: { kind: 'child-stdio' },
+          startup: { timeoutMs: 1_000 }
+        },
+        driver: residentDriver
+      },
+      executable: '/bin/provider',
+      allowedWorkingRoot: '/workspace',
+      workingPath: '/workspace',
+      providerSessionRef: 'deleted-provider-session',
+      resourceFactory: {
+        async start() {
+          return activation({ packets: ['identified'], pending: true });
+        }
+      },
+      createObservationEpoch: () => 'epoch-replacement',
+      captureRaw: async () => {},
+      consumeEvent: async () => {}
+    });
+
+    await executor.open();
+    for (
+      let attempt = 0;
+      attempt < 20 && executor.snapshot().providerSessionRef !== 'fresh-provider-session';
+      attempt++
+    ) {
+      await Bun.sleep(1);
+    }
+
+    expect(executor.snapshot().providerSessionRef).toBe('fresh-provider-session');
+    await executor.close();
   });
 
   test('stopping mid-attach cancels the attach instead of waiting out the startup timeout', async () => {

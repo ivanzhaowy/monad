@@ -117,6 +117,7 @@ function buildManagedHost(opts: {
   const driver: PerTurnProviderDriver = {
     processModel: 'per-turn',
     controls: { approvalResolution: false, steer: false, interrupt: false },
+    sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
     async openSession() {
       if (opts.openSessionThrows) throw new Error('provider open failed');
       return {
@@ -443,6 +444,7 @@ function buildResidentTerminalHost(): {
   const residentDriver: ResidentProviderDriver = {
     processModel: 'resident',
     controls: { approvalResolution: false, steer: false, interrupt: false },
+    sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
     async openSession() {
       return {
         capabilities: {

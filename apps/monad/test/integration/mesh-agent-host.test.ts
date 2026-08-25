@@ -320,6 +320,7 @@ test('MeshAgent host runs only the provider session-event runtime', async () => 
   const driver: PerTurnProviderDriver = {
     processModel: 'per-turn',
     controls: { approvalResolution: false, steer: false, interrupt: false },
+    sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
     async openSession() {
       return {
         capabilities: {

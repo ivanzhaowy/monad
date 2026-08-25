@@ -46,6 +46,15 @@ interface PendingRequest {
   reject(error: Error): void;
 }
 
+class MonadAppServerRequestError extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
 function frame(value: MonadAppServerRequest): string {
   return `${JSON.stringify(value)}\n`;
 }
@@ -134,6 +143,13 @@ function mapEvent(eventInput: Event) {
 
 export class MonadSessionEventDriver implements ResidentProviderDriver {
   readonly processModel = 'resident' as const;
+  readonly sessionResume = {
+    replacement: 'reject',
+    classifyFailure: (error: unknown) =>
+      error instanceof MonadAppServerRequestError && error.code === 'session_not_found'
+        ? { kind: 'provider-session-unavailable' as const, message: error.message }
+        : undefined
+  } as const;
   readonly controls = {
     approvalResolution: { resolve: (resolution) => this.resolveApproval(resolution) },
     steer: { send: (input) => this.sendControlTurn('turn/steer', input) },
@@ -211,7 +227,7 @@ export class MonadSessionEventDriver implements ResidentProviderDriver {
         if (pending.method !== message.method) {
           pending.reject(new Error(`Monad app-server response method mismatch: ${message.method}`));
         } else if ('error' in message) {
-          pending.reject(new Error(message.error.message));
+          pending.reject(new MonadAppServerRequestError(message.error.code, message.error.message));
         } else {
           pending.resolve(message);
         }

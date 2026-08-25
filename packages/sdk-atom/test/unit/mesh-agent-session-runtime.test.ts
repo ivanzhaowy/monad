@@ -16,9 +16,12 @@ const controls = {
   interrupt: false
 } as const;
 
+const sessionResume = { replacement: 'reject', classifyFailure: () => undefined } as const;
+
 const residentDriver: ResidentProviderDriver = {
   processModel: 'resident',
   controls,
+  sessionResume,
   openSession: async () => ({
     capabilities: {
       input: true,
@@ -39,6 +42,7 @@ const residentDriver: ResidentProviderDriver = {
 const perTurnDriver: PerTurnProviderDriver = {
   processModel: 'per-turn',
   controls,
+  sessionResume,
   openSession: async () => ({
     capabilities: {
       input: true,

@@ -54,6 +54,7 @@ test('MeshAgent adapters can add a session runtime factory without changing lega
     driver: {
       processModel: 'per-turn',
       controls: { approvalResolution: false, steer: false, interrupt: false },
+      sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
       openSession: async () => ({
         capabilities: {
           input: true,

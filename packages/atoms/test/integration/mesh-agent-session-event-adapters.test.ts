@@ -13,7 +13,7 @@ import { geminiMeshAgentAdapter } from '../../src/agent-adapters/gemini/index.ts
 import { monadMeshAgentAdapter } from '../../src/agent-adapters/monad/index.ts';
 import { qwenMeshAgentAdapter } from '../../src/agent-adapters/qwen/index.ts';
 
-function agent(provider: 'antigravity' | 'codex' | 'claude-code' | 'gemini' | 'qwen'): MeshAgentView {
+function agent(provider: 'antigravity' | 'codex' | 'claude-code' | 'gemini' | 'monad' | 'qwen'): MeshAgentView {
   return {
     name: provider,
     provider,
@@ -33,6 +33,7 @@ test('Antigravity applies the effective working path to every turn launch', () =
   if (definition?.plan.processModel !== 'per-turn') throw new Error('Antigravity per-turn runtime required');
 
   expect(definition.plan.buildTurnLaunch({}).cwd).toBe('/workspace');
+  expect(definition.driver.sessionResume.replacement).toBe('accept-provider-cold-start');
 });
 
 test('Antigravity selects the managed custom agent without folding instructions into user input', () => {
@@ -141,6 +142,45 @@ describe('Codex resident app-server runtime', () => {
     );
 
     expect(events).toEqual([{ type: 'agent_message', payload: { text: 'OK' } }]);
+  });
+
+  test('classifies an archived thread response through the provider resume contract', async () => {
+    const definition = codexMeshAgentAdapter.createSessionRuntime?.(agent('codex'), {
+      workingPath: '/workspace',
+      providerSessionRef: 'thread-archived'
+    });
+    if (definition?.driver.processModel !== 'resident') throw new Error('Codex resident runtime required');
+    const sink = { async emit() {} };
+    const attached = definition.driver.attachChannel(
+      { async send() {}, async close() {} },
+      { providerSessionRef: 'thread-archived' }
+    );
+    await Bun.sleep(0);
+    await definition.driver.accept(
+      {
+        source: 'stdout',
+        bytes: new TextEncoder().encode(`${JSON.stringify({ id: 1, result: {} })}\n`),
+        receivedAt: '2026-08-25T00:00:00.000Z'
+      },
+      sink
+    );
+    await Bun.sleep(0);
+    await definition.driver.accept(
+      {
+        source: 'stdout',
+        bytes: new TextEncoder().encode(
+          `${JSON.stringify({ id: 2, error: { code: -32600, message: 'session thread-archived is archived' } })}\n`
+        ),
+        receivedAt: '2026-08-25T00:00:01.000Z'
+      },
+      sink
+    );
+    const error = await attached.catch((caught) => caught);
+
+    expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+      kind: 'provider-session-unavailable',
+      message: 'session thread-archived is archived'
+    });
   });
 
   test('starts, steers accepted mid-turn messages, then starts again after completion', async () => {
@@ -375,6 +415,40 @@ describe('Codex resident app-server runtime', () => {
 });
 
 describe('Qwen resident session-event runtime', () => {
+  test('classifies documented structured missing and archived session errors', async () => {
+    const definition = qwenMeshAgentAdapter.createSessionRuntime?.(agent('qwen'), {
+      workingPath: '/workspace',
+      providerSessionRef: 'qwen-missing'
+    });
+    if (definition?.driver.processModel !== 'resident') throw new Error('Qwen resident runtime required');
+    await definition.driver.attachChannel(
+      { async send() {}, async close() {} },
+      { providerSessionRef: 'qwen-missing' }
+    );
+    const error = await definition.driver
+      .accept(
+        {
+          source: 'stdout',
+          bytes: new TextEncoder().encode(
+            `${JSON.stringify({
+              type: 'result',
+              subtype: 'error_during_execution',
+              is_error: true,
+              error: { type: 'session_not_found', message: 'No session with that id' }
+            })}\n`
+          ),
+          receivedAt: '2026-08-25T00:00:00.000Z'
+        },
+        { async emit() {} }
+      )
+      .catch((caught) => caught);
+
+    expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+      kind: 'provider-session-unavailable',
+      message: 'No session with that id'
+    });
+  });
+
   test('appends managed instructions through Qwen native system prompt configuration', () => {
     const root = mkdtempSync(join(tmpdir(), 'monad-qwen-instructions-'));
     const promptFile = join(root, 'prompt.md');
@@ -509,6 +583,70 @@ describe('Qwen resident session-event runtime', () => {
 });
 
 describe('Monad resident session-event runtime', () => {
+  test('classifies the app-server session_not_found response', async () => {
+    const definition = monadMeshAgentAdapter.createSessionRuntime?.(
+      { ...agent('monad'), adapterSettings: { agentId: 'agt_1234567890ab' } },
+      {
+        workingPath: '/workspace',
+        providerSessionRef: 'ses_1234567890ab'
+      }
+    );
+    if (definition?.driver.processModel !== 'resident') throw new Error('Monad resident runtime required');
+    const attached = definition.driver.attachChannel(
+      { async send() {}, async close() {} },
+      { providerSessionRef: 'ses_1234567890ab' }
+    );
+    await Bun.sleep(0);
+    await definition.driver.accept(
+      {
+        source: 'stdout',
+        bytes: new TextEncoder().encode(
+          `${JSON.stringify({
+            kind: 'response',
+            id: '1',
+            method: 'initialize',
+            result: {
+              protocolVersion: 1,
+              capabilities: {
+                input: true,
+                steer: true,
+                interrupt: true,
+                approvalResolution: true,
+                providerSessionContinuation: true,
+                runtimeRestoration: true,
+                sessionReopen: true
+              }
+            }
+          })}\n`
+        ),
+        receivedAt: '2026-08-25T00:00:00.000Z'
+      },
+      { async emit() {} }
+    );
+    await Bun.sleep(0);
+    await definition.driver.accept(
+      {
+        source: 'stdout',
+        bytes: new TextEncoder().encode(
+          `${JSON.stringify({
+            kind: 'response',
+            id: '2',
+            method: 'session/open',
+            error: { code: 'session_not_found', message: 'Session is unavailable', retryable: false }
+          })}\n`
+        ),
+        receivedAt: '2026-08-25T00:00:01.000Z'
+      },
+      { async emit() {} }
+    );
+    const error = await attached.catch((caught) => caught);
+
+    expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+      kind: 'provider-session-unavailable',
+      message: 'Session is unavailable'
+    });
+  });
+
   test('owns app-server framing, exact Studio agent selection, resume, and controls', async () => {
     const definition = monadMeshAgentAdapter.createSessionRuntime?.(
       {
@@ -738,6 +876,53 @@ describe('Monad resident session-event runtime', () => {
 });
 
 describe('Gemini resident ACP session-event runtime', () => {
+  test('classifies the official ACP missing-session error envelope', async () => {
+    const definition = geminiMeshAgentAdapter.createSessionRuntime?.(agent('gemini'), {
+      workingPath: '/workspace',
+      providerSessionRef: 'gemini-missing'
+    });
+    if (definition?.driver.processModel !== 'resident') throw new Error('Gemini resident runtime required');
+    await definition.driver.attachChannel(
+      { async send() {}, async close() {} },
+      { providerSessionRef: 'gemini-missing' }
+    );
+    await Bun.sleep(0);
+    await definition.driver.accept(
+      {
+        source: 'stdout',
+        bytes: new TextEncoder().encode(
+          `${JSON.stringify({ id: 1, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } })}\n`
+        ),
+        receivedAt: '2026-08-25T00:00:00.000Z'
+      },
+      { async emit() {} }
+    );
+    await Bun.sleep(0);
+    await definition.driver.accept(
+      {
+        source: 'stdout',
+        bytes: new TextEncoder().encode(
+          `${JSON.stringify({
+            id: 2,
+            error: {
+              code: -32603,
+              message: 'Internal error',
+              data: { details: 'Invalid session identifier "gemini-missing".' }
+            }
+          })}\n`
+        ),
+        receivedAt: '2026-08-25T00:00:01.000Z'
+      },
+      { async emit() {} }
+    );
+    const error = await definition.driver.sendTurn({ text: 'hello', attachments: [] }).catch((caught) => caught);
+
+    expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+      kind: 'provider-session-unavailable',
+      message: 'Invalid session identifier "gemini-missing".'
+    });
+  });
+
   test('owns ACP session setup, interrupt, output, and approval correlation without advertising steer', async () => {
     const definition = geminiMeshAgentAdapter.createSessionRuntime?.(agent('gemini'), {
       workingPath: '/workspace',
@@ -1052,6 +1237,29 @@ describe('Claude Code resident session-event runtime', () => {
       channel: { kind: 'child-stdio' },
       startup: { timeoutMs: 20_000 },
       suspend: { idleTimeoutMs: 300_000 }
+    });
+  });
+
+  test('classifies missing resumed conversations through the provider resume contract', async () => {
+    const definition = claudeCodeMeshAgentAdapter.createSessionRuntime?.(agent('claude-code'), {
+      workingPath: '/workspace',
+      providerSessionRef: 'claude-deleted'
+    });
+    if (definition?.driver.processModel !== 'resident') throw new Error('Claude resident runtime required');
+    const error = await definition.driver
+      .accept(
+        {
+          source: 'stderr',
+          bytes: new TextEncoder().encode('Error: No conversation found with session ID claude-deleted\n'),
+          receivedAt: '2026-08-25T00:00:00.000Z'
+        },
+        { async emit() {} }
+      )
+      .catch((caught) => caught);
+
+    expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+      kind: 'provider-session-unavailable',
+      message: 'Error: No conversation found with session ID claude-deleted'
     });
   });
 

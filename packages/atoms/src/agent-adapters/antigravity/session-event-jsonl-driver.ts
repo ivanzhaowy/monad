@@ -24,6 +24,10 @@ const BASE_CAPABILITIES: MeshAgentRuntimeCapabilities = {
 
 export class SessionEventJsonlDriver implements PerTurnProviderDriver {
   readonly processModel = 'per-turn' as const;
+  readonly sessionResume = {
+    replacement: 'accept-provider-cold-start',
+    classifyFailure: (_error: unknown) => undefined
+  } as const;
   readonly controls = { approvalResolution: false, steer: false, interrupt: false } as const;
   private decoder = new TextDecoder();
   private pending = '';

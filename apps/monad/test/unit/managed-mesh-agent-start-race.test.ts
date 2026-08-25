@@ -6,6 +6,7 @@ import { expect, test } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eventDefinition } from '@monad/protocol';
+import { MeshAgentError } from '@monad/sdk-atom';
 
 import { createManagedMeshAgentDelivery } from '#/handlers/session/handlers/managed-mesh-agent-delivery.ts';
 
@@ -144,7 +145,43 @@ test('managed member without a session working directory falls back to the daemo
   expect(workingPaths).toEqual([join(tmpdir(), 'default-monad-home', 'workplace', 'prj_race00000000', 'shared')]);
 });
 
-test('resume failure without a provider error code cold-starts with a valid lifecycle event', async () => {
+test('an archived or deleted native session cold-starts silently with the original input', async () => {
+  const { delivery, events, startRefs, startInputs, meshAgentHost } = buildHarness();
+  const unavailable = ['archived-thread', 'deleted-thread'];
+  meshAgentHost.start = async (args: {
+    agentName: string;
+    providerSessionRef?: string;
+    initialInput: string;
+    workingPath: string;
+  }) => {
+    startRefs.push(args.providerSessionRef);
+    startInputs.push(args.initialInput.trim());
+    if (args.providerSessionRef && unavailable.includes(args.providerSessionRef)) {
+      throw new MeshAgentError('provider_session_unavailable', 'provider session is unavailable');
+    }
+    return { id: `mesh_${args.agentName}_${startRefs.length}`, agentName: args.agentName } as MeshSessionView;
+  };
+
+  for (const providerSessionRef of unavailable) {
+    await delivery.startManagedMeshAgentRuntimeWithRecovery({
+      ...startArgs(`continue after ${providerSessionRef}`, `codex-${providerSessionRef}`),
+      providerSessionRef
+    });
+  }
+
+  expect({ startRefs, startInputs, events }).toEqual({
+    startRefs: ['archived-thread', undefined, 'deleted-thread', undefined],
+    startInputs: [
+      'continue after archived-thread',
+      'continue after archived-thread',
+      'continue after deleted-thread',
+      'continue after deleted-thread'
+    ],
+    events: []
+  });
+});
+
+test('other resume failures cold-start with a recovery notice and lifecycle event', async () => {
   const { delivery, events, starts, startRefs, startInputs, inputs, meshAgentHost } = buildHarness();
   meshAgentHost.start = async (args: {
     agentName: string;
@@ -155,16 +192,16 @@ test('resume failure without a provider error code cold-starts with a valid life
     starts.push(args.agentName);
     startRefs.push(args.providerSessionRef);
     startInputs.push(args.initialInput.trim());
-    if (args.providerSessionRef === 'archived-thread') throw new Error('session archived');
+    if (args.providerSessionRef === 'unavailable-thread') throw new Error('provider temporarily unavailable');
     return { id: `mesh_${args.agentName}_${starts.length}`, agentName: args.agentName } as MeshSessionView;
   };
 
   await delivery.startManagedMeshAgentRuntimeWithRecovery({
     ...startArgs('recover this project message'),
-    providerSessionRef: 'archived-thread'
+    providerSessionRef: 'unavailable-thread'
   });
 
-  expect(startRefs).toEqual(['archived-thread', undefined]);
+  expect(startRefs).toEqual(['unavailable-thread', undefined]);
   expect(startInputs[0]).toBe('recover this project message');
   expect(startInputs[1]).toContain('recover this project message');
   expect(inputs).toEqual([]);
@@ -174,9 +211,9 @@ test('resume failure without a provider error code cold-starts with a valid life
       payload: {
         agentName: 'codex',
         provider: 'codex',
-        providerSessionRef: 'archived-thread',
+        providerSessionRef: 'unavailable-thread',
         code: 'resume_failed',
-        message: 'session archived',
+        message: 'provider temporarily unavailable',
         fallback: 'cold-start'
       }
     }

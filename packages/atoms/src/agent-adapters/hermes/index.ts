@@ -158,6 +158,13 @@ function createHermesSessionRuntime(
     },
     driver: new GatewayDriver({
       hooks: hermesGatewayHooks,
+      classifyResumeEvent: (event) =>
+        event.type === 'connection_required' && event.payload.code === '4007'
+          ? {
+              kind: 'provider-session-unavailable',
+              message: typeof event.payload.reason === 'string' ? event.payload.reason : 'Hermes session is unavailable'
+            }
+          : undefined,
       providerSessionRef: context.providerSessionRef,
       initialize: {
         workingPath: context.workingPath,

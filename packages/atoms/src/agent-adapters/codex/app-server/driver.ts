@@ -40,6 +40,7 @@ interface PendingRequest {
 
 class CodexAppServerRequestError extends Error {
   constructor(
+    readonly method: string,
     readonly code: unknown,
     message: string
   ) {
@@ -92,6 +93,13 @@ function isSteerRace(error: unknown): boolean {
 
 export class CodexAppServerDriver implements ResidentProviderDriver {
   readonly processModel = 'resident' as const;
+  readonly sessionResume = {
+    replacement: 'reject',
+    classifyFailure: (error: unknown) =>
+      this.isUnavailableResume(error)
+        ? { kind: 'provider-session-unavailable' as const, message: error.message }
+        : undefined
+  } as const;
   readonly controls = {
     approvalResolution: { resolve: (resolution) => this.resolveApproval(resolution) },
     steer: { send: (input) => this.enqueueInput(input, true) },
@@ -296,6 +304,7 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
     if (error) {
       pending.reject(
         new CodexAppServerRequestError(
+          pending.method,
           error.code,
           typeof error.message === 'string' ? error.message : JSON.stringify(error)
         )
@@ -311,6 +320,24 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
       await sink.emit({ type: 'provider_session_identified', payload: { providerSessionRef } });
     }
     pending.resolve(result);
+  }
+
+  private isUnavailableResume(error: unknown): error is CodexAppServerRequestError {
+    if (
+      !(error instanceof CodexAppServerRequestError) ||
+      error.method !== 'thread/resume' ||
+      error.code !== -32600 ||
+      !this.threadId
+    ) {
+      return false;
+    }
+    return [
+      `thread ${this.threadId} not found`,
+      `thread not loaded: ${this.threadId}`,
+      `no rollout found for thread ${this.threadId}`,
+      `session ${this.threadId} is archived`,
+      `thread ${this.threadId} is archived`
+    ].some((signal) => error.message.toLowerCase().includes(signal.toLowerCase()));
   }
 
   private request(method: string, params: Record<string, unknown>, kind: string): Promise<Record<string, unknown>> {

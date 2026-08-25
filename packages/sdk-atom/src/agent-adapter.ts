@@ -33,7 +33,8 @@ export type MeshAgentErrorCode =
   | 'provider_not_logged_in'
   | 'unsupported_capability'
   | 'provider_timeout'
-  | 'provider_protocol_error';
+  | 'provider_protocol_error'
+  | 'provider_session_unavailable';
 
 export class MeshAgentError extends Error {
   constructor(

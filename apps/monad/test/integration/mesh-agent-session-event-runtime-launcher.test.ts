@@ -37,6 +37,7 @@ test('session-event launcher derives provider approval behavior from runtime rol
   const driver = (): PerTurnProviderDriver => ({
     processModel: 'per-turn',
     controls: { approvalResolution: false, steer: false, interrupt: false },
+    sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
     async openSession() {
       return {
         capabilities: {

@@ -31,6 +31,35 @@ type PendingRequest = {
   timeout?: ReturnType<typeof setTimeout>;
 };
 
+class GeminiAcpRequestError extends Error {
+  constructor(
+    readonly method: string,
+    readonly code: number,
+    readonly data: unknown,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+function geminiResumeFailure(error: unknown) {
+  if (!(error instanceof GeminiAcpRequestError) || error.method !== 'session/load' || error.code !== -32603) {
+    return undefined;
+  }
+  const details =
+    error.data && typeof error.data === 'object' && !Array.isArray(error.data)
+      ? (error.data as Record<string, unknown>).details
+      : undefined;
+  if (
+    typeof details !== 'string' ||
+    (!details.startsWith('Invalid session identifier ') &&
+      !details.startsWith('No previous sessions found for this project.'))
+  ) {
+    return undefined;
+  }
+  return { kind: 'provider-session-unavailable' as const, message: details };
+}
+
 const CAPABILITIES: MeshAgentRuntimeCapabilities = {
   input: true,
   steer: false,
@@ -83,6 +112,10 @@ export interface GeminiAcpSessionDriverOptions {
 
 export class GeminiAcpSessionDriver implements ResidentProviderDriver {
   readonly processModel = 'resident' as const;
+  readonly sessionResume = {
+    replacement: 'reject',
+    classifyFailure: geminiResumeFailure
+  } as const;
   readonly controls = {
     approvalResolution: {
       resolve: (resolution: MeshAgentApprovalResolutionRequest) => this.resolveApproval(resolution)
@@ -253,7 +286,14 @@ export class GeminiAcpSessionDriver implements ResidentProviderDriver {
       this.pendingRequests.delete(response.id);
       if (pending.timeout) clearTimeout(pending.timeout);
       if (response.error) {
-        pending.reject(new Error(`Gemini ACP ${pending.method} failed: ${response.error.message}`));
+        pending.reject(
+          new GeminiAcpRequestError(
+            pending.method,
+            response.error.code,
+            response.error.data,
+            `Gemini ACP ${pending.method} failed: ${response.error.message}`
+          )
+        );
       } else {
         if (pending.method === 'session/new') {
           const created = newSessionResultSchema.parse(response.result);

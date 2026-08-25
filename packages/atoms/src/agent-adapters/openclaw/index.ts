@@ -152,6 +152,14 @@ function createOpenClawSessionRuntime(
     },
     driver: new GatewayDriver({
       hooks: openClawGatewayHooks,
+      classifyResumeEvent: (event) =>
+        event.type === 'connection_required' && event.payload.code === 'INVALID_REQUEST'
+          ? {
+              kind: 'provider-session-unavailable',
+              message:
+                typeof event.payload.reason === 'string' ? event.payload.reason : 'OpenClaw session is unavailable'
+            }
+          : undefined,
       providerSessionRef: context.providerSessionRef,
       initialize: {
         workingPath: context.workingPath,

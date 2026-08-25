@@ -45,10 +45,6 @@ type ResidentTurnSettlement = {
   resolve(): void;
 };
 
-function runtimeFailure(message: string, retryable: boolean) {
-  return { code: 'session_event_runtime_failed', message, retryable };
-}
-
 export class SessionEventRuntimeExecutor {
   private readonly definition: SessionEventRuntimeDefinition;
   private readonly executable: string;
@@ -270,7 +266,10 @@ export class SessionEventRuntimeExecutor {
       }
       const [result] = await Promise.all([activation.process.result, this.pumpPackets(activation, epoch, driver)]);
       await driver.completeTurn(result);
-      if (result.failure) throw new Error(result.failure.message);
+      if (result.failure) {
+        const failure = this.runtimeFailure(result.failure);
+        throw Object.assign(new Error(failure.message), { runtimeFailure: failure });
+      }
       if (result.exitCode !== 0)
         throw new Error(`MeshAgent turn process exited with code ${result.exitCode ?? 'unknown'}`);
     } finally {
@@ -337,7 +336,9 @@ export class SessionEventRuntimeExecutor {
           at,
           exitCode: result.exitCode,
           ...(result.signal ? { signal: result.signal } : {}),
-          error: result.failure ?? runtimeFailure(`resident process exited with code ${result.exitCode}`, false)
+          error: result.failure
+            ? this.runtimeFailure(result.failure)
+            : this.runtimeFailure(new Error(`resident process exited with code ${result.exitCode}`))
         }
       };
       this.resolveResidentTurnSettlements();
@@ -373,6 +374,11 @@ export class SessionEventRuntimeExecutor {
 
   private setProviderSessionRef(next: string): void {
     if (this.providerSessionRef && this.providerSessionRef !== next) {
+      if (this.definition.driver.sessionResume.replacement === 'accept-provider-cold-start') {
+        this.providerSessionRef = next;
+        this.publishSnapshot();
+        return;
+      }
       throw new Error('provider session identity changed during a logical session');
     }
     this.providerSessionRef = next;
@@ -390,15 +396,49 @@ export class SessionEventRuntimeExecutor {
     // way out, and that self-inflicted error must not turn a requested stop into a failure.
     if (this.lifecycle.state === 'terminal' || this.closePromise) return;
     this.clearIdleTimer();
-    const message = error instanceof Error ? error.message : String(error);
     this.lifecycle = {
       state: 'terminal',
-      termination: { kind: 'failed', at: new Date().toISOString(), error: runtimeFailure(message, false) }
+      termination: { kind: 'failed', at: new Date().toISOString(), error: this.runtimeFailure(error) }
     };
     this.activity = { state: 'idle', pid: null, queuedTurnCount: 0 };
     this.connection = { state: 'inactive' };
     this.resolveResidentTurnSettlements();
     this.publishSnapshot();
+  }
+
+  private runtimeFailure(error: unknown) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'runtimeFailure' in error &&
+      error.runtimeFailure &&
+      typeof error.runtimeFailure === 'object'
+    ) {
+      return error.runtimeFailure as { code: string; message: string; retryable: boolean };
+    }
+    const classified = this.providerSessionRef
+      ? this.definition.driver.sessionResume.classifyFailure(error)
+      : undefined;
+    if (classified?.kind === 'provider-session-unavailable') {
+      return { code: 'provider_session_unavailable', message: classified.message, retryable: false };
+    }
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      typeof error.code === 'string' &&
+      'message' in error &&
+      typeof error.message === 'string' &&
+      'retryable' in error &&
+      typeof error.retryable === 'boolean'
+    ) {
+      return { code: error.code, message: error.message, retryable: error.retryable };
+    }
+    return {
+      code: 'session_event_runtime_failed',
+      message: error instanceof Error ? error.message : String(error),
+      retryable: false
+    };
   }
 
   private async closeOnce(): Promise<void> {

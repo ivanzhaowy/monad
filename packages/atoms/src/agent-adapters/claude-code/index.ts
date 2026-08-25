@@ -324,7 +324,10 @@ function createClaudeSessionRuntime(
       startup: { timeoutMs: 20_000 },
       suspend: { idleTimeoutMs: 300_000 }
     },
-    driver: new ClaudeCodeSessionDriver({ parseOutput: parseClaudeStreamJson })
+    driver: new ClaudeCodeSessionDriver({
+      parseOutput: parseClaudeStreamJson,
+      providerSessionRef: context.providerSessionRef
+    })
   };
 }
 

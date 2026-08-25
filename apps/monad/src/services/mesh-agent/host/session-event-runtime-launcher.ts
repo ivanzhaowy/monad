@@ -534,6 +534,14 @@ export class MeshSessionEventRuntimeLauncher {
         if (managedInitialTurn) {
           this.ctx.events.publish(args.transcriptTargetId, 'mesh.turn_settled', { meshSessionId: id, error: true });
         }
+        const failure = runtime.snapshot().lifecycle;
+        if (
+          args.providerSessionRef &&
+          failure.state === 'terminal' &&
+          failure.termination.error?.code === 'provider_session_unavailable'
+        ) {
+          throw new MeshAgentError('provider_session_unavailable', failure.termination.error.message);
+        }
         throw error;
       }
       if (managedInitialTurn) {
@@ -541,6 +549,9 @@ export class MeshSessionEventRuntimeLauncher {
       }
       const snapshot = runtime.snapshot();
       const terminal = snapshot.lifecycle.state === 'terminal' ? snapshot.lifecycle.termination : undefined;
+      if (args.providerSessionRef && terminal?.error?.code === 'provider_session_unavailable') {
+        throw new MeshAgentError('provider_session_unavailable', terminal.error.message);
+      }
       const pid = snapshot.activity.state === 'running' ? snapshot.activity.pid : null;
       const row: MeshSessionRow = {
         ...baseRow,

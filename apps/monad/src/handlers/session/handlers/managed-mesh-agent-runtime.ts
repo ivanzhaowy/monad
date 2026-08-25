@@ -162,6 +162,9 @@ export function createManagedMeshAgentRuntime(ctx: SessionContext) {
         },
         'managed native cli resume failed; cold starting'
       );
+      if (code === 'provider_session_unavailable') {
+        return startRuntime(startArgs);
+      }
       const round: Event[] = [];
       makeEmit(round)(
         makeEvent(session.id as SessionId, 'mesh.resume_failed', {

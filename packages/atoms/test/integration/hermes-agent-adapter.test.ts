@@ -372,6 +372,34 @@ test('Hermes resident driver owns resume, turn, event, and approval frames', asy
   ]);
 });
 
+test('Hermes classifies session.resume error 4007 as an unavailable native session', async () => {
+  const definition = hermesMeshAgentAdapter.createSessionRuntime?.(
+    { ...agent, env: { HERMES_HOME: '/tmp/hermes/profiles/test', HERMES_DASHBOARD_SESSION_TOKEN: 'token' } },
+    { workingPath: '/tmp/project', providerSessionRef: 'stored-missing' }
+  );
+  if (definition?.driver.processModel !== 'resident') throw new Error('Hermes resident runtime required');
+  await definition.driver.attachChannel(
+    { async send() {}, async close() {} },
+    { providerSessionRef: 'stored-missing' }
+  );
+  await definition.driver.accept(
+    {
+      source: 'provider-channel',
+      bytes: new TextEncoder().encode(
+        JSON.stringify({ jsonrpc: '2.0', id: 0, error: { code: 4007, message: 'session not found' } })
+      ),
+      receivedAt: '2026-08-25T00:00:00.000Z'
+    },
+    { async emit() {} }
+  );
+  const error = await definition.driver.sendTurn({ text: 'hello', attachments: [] }).catch((caught) => caught);
+
+  expect(definition.driver.sessionResume.classifyFailure(error)).toEqual({
+    kind: 'provider-session-unavailable',
+    message: 'session not found'
+  });
+});
+
 test('Hermes projects concatenated gateway frames into turn, reasoning, and assistant events', () => {
   const source = hermesMeshAgentAdapter.events;
   const projector = source.createLiveProjector?.({ id: 'mesh-hermes' });

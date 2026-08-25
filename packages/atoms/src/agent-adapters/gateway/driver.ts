@@ -1,6 +1,8 @@
 import type { MeshAgentRuntimeCapabilities, MeshAgentTurnInput } from '@monad/protocol';
 import type {
   MeshAgentEventSink,
+  MeshAgentOutputEvent,
+  ProviderSessionResumeFailure,
   ResidentProviderDriver,
   SessionEventChannel,
   SessionEventChannelContext,
@@ -23,10 +25,24 @@ interface GatewayDriverOptions {
   hooks: GatewayHooks;
   initialize: Omit<GatewayInitializeContext, 'providerSessionRef'>;
   providerSessionRef?: string;
+  classifyResumeEvent(event: MeshAgentOutputEvent): ProviderSessionResumeFailure | undefined;
+}
+
+class GatewayReadyError extends Error {
+  constructor(
+    message: string,
+    readonly resumeFailure?: ProviderSessionResumeFailure
+  ) {
+    super(message);
+  }
 }
 
 export class GatewayDriver implements ResidentProviderDriver {
   readonly processModel = 'resident' as const;
+  readonly sessionResume = {
+    replacement: 'reject',
+    classifyFailure: (error: unknown) => (error instanceof GatewayReadyError ? error.resumeFailure : undefined)
+  } as const;
   readonly controls: ResidentProviderDriver['controls'];
   private readonly options: GatewayDriverOptions;
   private channel?: SessionEventChannel;
@@ -111,7 +127,10 @@ export class GatewayDriver implements ResidentProviderDriver {
             : typeof event.payload.message === 'string'
               ? event.payload.message
               : 'provider gateway failed before opening a session';
-        this.readyError = new Error(message);
+        this.readyError = new GatewayReadyError(
+          message,
+          this.options.providerSessionRef ? this.options.classifyResumeEvent(event) : undefined
+        );
         this.markReady();
       }
       await sink.emit(event);

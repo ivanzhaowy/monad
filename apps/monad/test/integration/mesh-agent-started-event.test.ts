@@ -30,6 +30,7 @@ test('a managed runtime announces mesh.started before its opening turn settles',
   const driver: PerTurnProviderDriver = {
     processModel: 'per-turn',
     controls: { approvalResolution: false, steer: false, interrupt: false },
+    sessionResume: { replacement: 'reject', classifyFailure: () => undefined },
     async openSession() {
       return {
         capabilities: {
