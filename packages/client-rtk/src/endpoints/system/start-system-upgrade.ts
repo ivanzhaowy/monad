@@ -4,8 +4,9 @@ import { systemUpgradeStatusSchema } from '@monad/protocol';
 
 import { apiSlice } from '../../api-slice.ts';
 import { clientOf, toError } from '../../endpoint-helpers.ts';
+import { getSystemUpgradeApi } from './get-system-upgrade.ts';
 
-const startSystemUpgradeApi = apiSlice.injectEndpoints({
+export const startSystemUpgradeApi = apiSlice.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
     startSystemUpgrade: builder.mutation<SystemUpgradeStatus, void>({
@@ -19,7 +20,12 @@ const startSystemUpgradeApi = apiSlice.injectEndpoints({
           return { error: toError(err) };
         }
       },
-      invalidatesTags: ['SystemUpgrade', 'Health']
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        const result = await queryFulfilled.catch(() => null);
+        if (result)
+          dispatch(getSystemUpgradeApi.util.updateQueryData('getSystemUpgrade', undefined, () => result.data));
+      },
+      invalidatesTags: ['Health']
     })
   })
 });

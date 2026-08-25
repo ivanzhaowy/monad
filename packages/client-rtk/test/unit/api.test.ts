@@ -8,7 +8,8 @@ import type {
   Event,
   ProjectMember,
   SendMessageRequest,
-  SetChannelCredentialRequest
+  SetChannelCredentialRequest,
+  SystemUpgradeStatus
 } from '@monad/protocol';
 
 import { expect, test } from 'bun:test';
@@ -33,6 +34,8 @@ import { listSessionProjectRosterApi } from '../../src/endpoints/sessions/list-s
 import { updateSessionApi } from '../../src/endpoints/sessions/update-session.ts';
 import { channelsApi } from '../../src/endpoints/settings/channels/index.ts';
 import { listMcpServerStatusApi } from '../../src/endpoints/settings/mcp-servers/status-mcp-servers.ts';
+import { getSystemUpgradeApi } from '../../src/endpoints/system/get-system-upgrade.ts';
+import { startSystemUpgradeApi } from '../../src/endpoints/system/start-system-upgrade.ts';
 import { createMonadStore, monadApi } from '../../src/index.ts';
 
 function ok<T>(data: T): { data: T; status: number } {
@@ -294,6 +297,10 @@ function fakeClient(overrides: Record<string, unknown>): MonadClient {
         | ((handler: (event: Event) => void, options?: ControlSubscriptionOptions) => () => void)
         | undefined;
       return fn ? fn(handler, options) : () => {};
+    },
+    fetch: (path: string, init?: RequestInit) => {
+      const fn = overrides.fetch as ((path: string, init?: RequestInit) => Promise<Response>) | undefined;
+      return fn ? fn(path, init) : Promise.resolve(Response.json({}));
     },
     streamEvents: () => () => {},
     streamUiEvents: () => () => {}
@@ -656,7 +663,7 @@ test('resetSession invalidates transcript windows and Sessions, forcing refetche
 test('streamControl subscribes to the control stream and invalidates Sessions on list events', async () => {
   let listCalls = 0;
   let controlHandler: ((event: Event) => void) | undefined;
-  let onOpen: (() => void) | undefined;
+  let onOpen: ControlSubscriptionOptions['onOpen'];
 
   const client = fakeClient({
     listSessions: async () => {
@@ -679,7 +686,7 @@ test('streamControl subscribes to the control stream and invalidates Sessions on
   await new Promise((r) => setTimeout(r, 0));
 
   // Opening or reconnecting repairs list events that may have been missed while disconnected.
-  onOpen?.();
+  onOpen?.({ reconnected: false });
   await new Promise((r) => setTimeout(r, 0));
   expect(listCalls).toBe(2);
 
@@ -710,10 +717,114 @@ test('streamControl subscribes to the control stream and invalidates Sessions on
   expect(listCalls).toBe(3);
 });
 
+test('system upgrade status is fetched once, updated by control events, and repaired after reconnect', async () => {
+  const initialStatus: SystemUpgradeStatus = {
+    available: false,
+    currentVersion: '0.1.7',
+    latestVersion: '0.1.7',
+    stage: 'complete',
+    progress: 100,
+    downloadedBytes: null,
+    totalBytes: null,
+    bytesPerSecond: null,
+    error: null,
+    lastAttempt: null
+  };
+  const eventStatus: SystemUpgradeStatus = {
+    ...initialStatus,
+    available: true,
+    latestVersion: '0.1.8',
+    stage: 'downloading',
+    progress: 42,
+    downloadedBytes: 420,
+    totalBytes: 1000,
+    bytesPerSecond: 84
+  };
+  let fetchCalls = 0;
+  let controlHandler: ((event: Event) => void) | undefined;
+  let onOpen: ControlSubscriptionOptions['onOpen'];
+  const store = createMonadStore({
+    client: fakeClient({
+      fetch: async () => {
+        fetchCalls += 1;
+        return Response.json(initialStatus);
+      },
+      subscribeControl: (handler: (event: Event) => void, options?: ControlSubscriptionOptions) => {
+        controlHandler = handler;
+        onOpen = options?.onOpen;
+        return () => {};
+      }
+    })
+  });
+
+  await store.dispatch(getSystemUpgradeApi.endpoints.getSystemUpgrade.initiate());
+  store.dispatch(streamControlApi.endpoints.streamControl.initiate());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  onOpen?.({ reconnected: false });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(fetchCalls).toBe(1);
+
+  controlHandler?.({
+    id: 'evt_upgrade00001',
+    sessionId: 'ses_upgrade00001',
+    type: 'system.upgrade.updated',
+    actorAgentId: null,
+    payload: eventStatus,
+    at: '2026-08-25T00:00:00.000Z'
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(getSystemUpgradeApi.endpoints.getSystemUpgrade.select()(store.getState() as never).data).toEqual(eventStatus);
+  expect(fetchCalls).toBe(1);
+
+  onOpen?.({ reconnected: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(fetchCalls).toBe(2);
+  expect(getSystemUpgradeApi.endpoints.getSystemUpgrade.select()(store.getState() as never).data).toEqual(
+    initialStatus
+  );
+});
+
+test('starting a system upgrade applies the mutation response without refetching status', async () => {
+  const initialStatus: SystemUpgradeStatus = {
+    available: true,
+    currentVersion: '0.1.7',
+    latestVersion: '0.1.8',
+    stage: 'ready',
+    progress: 0,
+    downloadedBytes: null,
+    totalBytes: null,
+    bytesPerSecond: null,
+    error: null,
+    lastAttempt: null
+  };
+  const restartingStatus: SystemUpgradeStatus = { ...initialStatus, stage: 'restarting', progress: 98 };
+  const requests: Array<{ method: string; path: string }> = [];
+  const store = createMonadStore({
+    client: fakeClient({
+      fetch: async (path: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        requests.push({ method, path });
+        return Response.json(method === 'POST' ? restartingStatus : initialStatus);
+      }
+    })
+  });
+
+  await store.dispatch(getSystemUpgradeApi.endpoints.getSystemUpgrade.initiate());
+  await store.dispatch(startSystemUpgradeApi.endpoints.startSystemUpgrade.initiate());
+
+  expect(requests).toEqual([
+    { method: 'GET', path: '/v1/system/upgrade' },
+    { method: 'POST', path: '/v1/system/upgrade' }
+  ]);
+  expect(getSystemUpgradeApi.endpoints.getSystemUpgrade.select()(store.getState() as never).data).toEqual(
+    restartingStatus
+  );
+});
+
 test('streamControl refreshes Inbox on connection recovery, attention updates, and session lifecycle events', async () => {
   let summaryCalls = 0;
   let controlHandler: ((event: Event) => void) | undefined;
-  let onOpen: (() => void) | undefined;
+  let onOpen: ControlSubscriptionOptions['onOpen'];
   const client = fakeClient({
     getInboxSummary: async () => {
       summaryCalls++;
@@ -732,7 +843,7 @@ test('streamControl refreshes Inbox on connection recovery, attention updates, a
 
   store.dispatch(streamControlApi.endpoints.streamControl.initiate());
   await new Promise((resolve) => setTimeout(resolve, 0));
-  onOpen?.();
+  onOpen?.({ reconnected: false });
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(summaryCalls).toBe(2);
 

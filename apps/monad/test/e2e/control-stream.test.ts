@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { CONTROL_API_VERSION, type InteractionProducer, type InteractionRequest } from '@monad/protocol';
 
 import { InteractionService } from '#/interactions/service.ts';
+import { makeEvent } from '#/services/event-bus.ts';
 import { createHttpTransport } from '#/transports/http.ts';
 import { buildHandlers, listen, mockModel } from '../helpers.ts';
 
@@ -41,8 +42,11 @@ interface Frame {
   result?: { subscribed?: boolean; sessionId?: string };
   params?: {
     event?: {
+      actorAgentId?: string | null;
+      at?: string;
+      id?: string;
       interaction?: { id?: string };
-      payload?: { title?: string };
+      payload?: Record<string, unknown>;
       sessionId?: string;
       type?: string;
     };
@@ -87,6 +91,64 @@ test('a control subscriber sees a session created on another connection', async 
   } finally {
     tui.close();
     web.close();
+  }
+});
+
+test('a websocket control subscriber receives system upgrade status changes', async () => {
+  const handlers = buildHandlers(mockModel());
+  const app = createHttpTransport(handlers).listen({ hostname: '127.0.0.1', port: 0 }) as unknown as {
+    server: { port: number; stop: (force?: boolean) => void };
+  };
+  const ws = new WebSocket(`ws://127.0.0.1:${app.server.port}/${CONTROL_API_VERSION}/stream`);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener('open', () => resolve(), { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+    send(ws, 1, 'control.subscribe', {});
+    await waitFor(ws, (message) => message.id === 1 && message.result?.subscribed === true);
+    const received = waitFor(
+      ws,
+      (message) => message.method === 'sessions.event' && message.params?.event?.type === 'system.upgrade.updated'
+    );
+
+    handlers.bus.publish(
+      makeEvent('ses_upgrade00001', 'system.upgrade.updated', {
+        available: false,
+        currentVersion: '0.1.7',
+        latestVersion: '0.1.7',
+        stage: 'complete',
+        progress: 100,
+        downloadedBytes: null,
+        totalBytes: null,
+        bytesPerSecond: null,
+        error: null,
+        lastAttempt: null
+      })
+    );
+
+    expect((await received).params?.event).toEqual({
+      id: expect.stringMatching(/^evt_[0-9A-Za-z]{12}$/),
+      sessionId: 'ses_upgrade00001',
+      type: 'system.upgrade.updated',
+      actorAgentId: null,
+      payload: {
+        available: false,
+        currentVersion: '0.1.7',
+        latestVersion: '0.1.7',
+        stage: 'complete',
+        progress: 100,
+        downloadedBytes: null,
+        totalBytes: null,
+        bytesPerSecond: null,
+        error: null,
+        lastAttempt: null
+      },
+      at: expect.any(String)
+    });
+  } finally {
+    ws.close();
+    app.server.stop(true);
   }
 });
 

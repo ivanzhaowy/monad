@@ -61,6 +61,34 @@ test('event schema rejects a payload that violates its event type contract', () 
   expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['payload', 'code']]);
 });
 
+test('system upgrade events carry the complete status contract', () => {
+  expect(
+    parseEventPayload('system.upgrade.updated', {
+      available: true,
+      currentVersion: '0.1.7',
+      latestVersion: '0.1.8',
+      stage: 'downloading',
+      progress: 42,
+      downloadedBytes: 420,
+      totalBytes: 1000,
+      bytesPerSecond: 84,
+      error: null,
+      lastAttempt: null
+    })
+  ).toEqual({
+    available: true,
+    currentVersion: '0.1.7',
+    latestVersion: '0.1.8',
+    stage: 'downloading',
+    progress: 42,
+    downloadedBytes: 420,
+    totalBytes: 1000,
+    bytesPerSecond: 84,
+    error: null,
+    lastAttempt: null
+  });
+});
+
 test('MeshAgent connection required events carry provider reconnect guidance', () => {
   const payload = parseEventPayload('mesh.connection_required', {
     meshSessionId: 'mesh_100000000000',

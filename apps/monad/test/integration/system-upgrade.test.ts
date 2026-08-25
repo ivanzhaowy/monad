@@ -71,6 +71,25 @@ test.each([
   expect(upgrade.getStatus()).toMatchObject({ available, currentVersion: MONAD_VERSION, latestVersion, stage: 'idle' });
 });
 
+test('system upgrade publishes each check state transition', async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'monad-system-upgrade-events-'));
+  const statuses: Array<{ available: boolean; latestVersion: string | null; stage: string }> = [];
+  const upgrade = createSystemUpgradeModule({
+    cacheDir,
+    fetch: (async () => new Response('', { status: 404 })) as unknown as typeof fetch,
+    onStatusChange: ({ available, latestVersion, stage }) => statuses.push({ available, latestVersion, stage })
+  });
+
+  upgrade.getStatus();
+  await waitForStage(upgrade, 'failed');
+
+  expect(statuses).toEqual([
+    { available: false, latestVersion: null, stage: 'checking' },
+    { available: false, latestVersion: null, stage: 'failed' }
+  ]);
+  await rm(cacheDir, { force: true, recursive: true });
+});
+
 test('system upgrade downloads and verifies trusted release assets', async () => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'monad-system-upgrade-prepare-'));
   const upgrade = createSystemUpgradeModule({

@@ -378,6 +378,7 @@ export const eventTypeSchema = z.enum([
   'task.failed',
   'mcp.status_updated',
   'mesh.catalog.updated',
+  'system.upgrade.updated',
   'tool.called',
   'tool.progress', // streamed partial output from a running tool (e.g. live shell output)
   'tool.result',

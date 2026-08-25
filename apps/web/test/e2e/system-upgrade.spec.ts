@@ -195,7 +195,7 @@ test.describe('System upgrade settings', () => {
     await expect(page.getByRole('button', { name: 'Update', exact: true })).toBeVisible();
   });
 
-  test('downloads an available update from the sidebar chip and reports progress', async ({ page }) => {
+  test('starts an available update from the sidebar chip and reports daemon state', async ({ page }) => {
     const api = await installSystemSettingsApiMock(
       page,
       {
@@ -212,7 +212,7 @@ test.describe('System upgrade settings', () => {
     await page.getByRole('button', { name: 'Update Monad' }).click();
 
     await expect.poll(api.upgradeStarts).toBe(1);
-    await expect(page.getByRole('button', { name: 'Downloading 42%' })).toHaveText('42%');
+    await expect(page.getByRole('button', { name: 'Downloading 0%' })).toHaveText('0%');
 
     api.finishUpgrade();
     await expect(page.getByRole('button', { name: 'Restarting…' })).toHaveText('Restarting…');
@@ -239,6 +239,8 @@ test.describe('System upgrade settings', () => {
     await page.goto('/');
 
     await expect.poll(api.upgradeGets).toBeGreaterThan(0);
+    await page.waitForTimeout(1200);
+    expect(api.upgradeGets()).toBe(1);
     await expect(page.getByRole('button', { name: 'toggle theme' })).toBeVisible();
     // behavior-ok: a background update check keeps the normal sidebar control instead of exposing progress
     await expect(page.getByRole('button', { name: /Checking|Downloading|Restarting/ })).toHaveCount(0);

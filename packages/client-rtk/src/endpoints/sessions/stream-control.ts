@@ -1,9 +1,14 @@
 import type { Event } from '@monad/protocol';
 
-import { meshCatalogUpdatedPayloadSchema, sessionUpdatedPayloadSchema } from '@monad/protocol';
+import {
+  meshCatalogUpdatedPayloadSchema,
+  sessionUpdatedPayloadSchema,
+  systemUpgradeUpdatedPayloadSchema
+} from '@monad/protocol';
 
 import { apiSlice } from '../../api-slice.ts';
 import { clientOf } from '../../endpoint-helpers.ts';
+import { getSystemUpgradeApi } from '../system/get-system-upgrade.ts';
 
 // List-level deltas that should re-fetch (and thus re-sort) the session list. `sessions.updated`
 // fires on every turn, so a session bubbles to the top the moment it sees activity — including
@@ -109,12 +114,24 @@ export const streamControlApi = apiSlice.injectEndpoints({
               if (event.type === 'workplace.project.order_updated') {
                 dispatch(apiSlice.util.invalidateTags(['Projects']));
               }
+              if (event.type === 'system.upgrade.updated') {
+                const status = systemUpgradeUpdatedPayloadSchema.parse(event.payload);
+                dispatch(getSystemUpgradeApi.util.updateQueryData('getSystemUpgrade', undefined, () => status));
+              }
               if (SESSION_PLAN_EVENTS.has(event.type)) {
                 dispatch(apiSlice.util.invalidateTags([{ type: 'SessionPlan', id: event.sessionId }]));
               }
             },
             {
-              onOpen: () => dispatch(apiSlice.util.invalidateTags(['Sessions', 'SessionAttention', 'Inbox']))
+              onOpen: ({ reconnected }) =>
+                dispatch(
+                  apiSlice.util.invalidateTags([
+                    'Sessions',
+                    'SessionAttention',
+                    'Inbox',
+                    ...(reconnected ? (['SystemUpgrade'] as const) : [])
+                  ])
+                )
             }
           );
         } catch {

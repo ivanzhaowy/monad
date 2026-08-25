@@ -27,6 +27,7 @@ import {
 } from './mesh-agent/mesh-agent-system-event.ts';
 import { messageProducerSchema } from './message-ingress.ts';
 import { sessionPlanTodoRemovedPayloadSchema, sessionPlanTodoUpsertedPayloadSchema } from './session-plan.ts';
+import { systemUpgradeStatusSchema } from './system-upgrade.ts';
 
 const requestIdSchema = z.string();
 
@@ -131,6 +132,8 @@ export const meshCatalogUpdatedPayloadSchema = z.object({
   resources: z.array(z.enum(['agents', 'presets', 'invitable-agents'])).min(1),
   updatedAt: iso8601Schema
 });
+
+export const systemUpgradeUpdatedPayloadSchema = systemUpgradeStatusSchema;
 
 export const toolCalledPayloadSchema = z.object({
   toolCallId: z.string(),
@@ -462,6 +465,7 @@ export const EVENT_DEFINITIONS = {
   'task.failed': defineEvent(taskFailedPayloadSchema, 'control', 'durable'),
   'mcp.status_updated': defineEvent(mcpStatusUpdatedPayloadSchema, 'control', 'transient'),
   'mesh.catalog.updated': defineEvent(meshCatalogUpdatedPayloadSchema, 'control', 'transient'),
+  'system.upgrade.updated': defineEvent(systemUpgradeUpdatedPayloadSchema, 'control', 'transient'),
   'tool.called': defineEvent(toolCalledPayloadSchema, 'generation', 'durable'),
   'tool.result': defineEvent(toolResultPayloadSchema, 'generation', 'durable'),
   'tool.progress': defineEvent(toolProgressPayloadSchema, 'generation', 'transient'),

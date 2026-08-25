@@ -5,7 +5,7 @@ import { systemUpgradeStatusSchema } from '@monad/protocol';
 import { apiSlice } from '../../api-slice.ts';
 import { clientOf, toError } from '../../endpoint-helpers.ts';
 
-const getSystemUpgradeApi = apiSlice.injectEndpoints({
+export const getSystemUpgradeApi = apiSlice.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
     getSystemUpgrade: builder.query<SystemUpgradeStatus, void>({

@@ -33,6 +33,7 @@ export interface SystemUpgradeOptions {
   scheduleExit?: () => void;
   spawn?: typeof Bun.spawn;
   now?: () => Date;
+  onStatusChange?: (status: SystemUpgradeStatus) => void;
 }
 
 function upgradeAttemptPaths(cacheDir: string): { attempt: string; log: string; result: string } {
@@ -78,6 +79,18 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
   let preparing: Promise<void> | null = null;
   let installing = false;
 
+  function updateStatus(next: SystemUpgradeStatus, publish = true): void {
+    const previousProgress = Math.floor(status.progress);
+    status = next;
+    if (
+      publish &&
+      options.onStatusChange &&
+      (status.stage !== 'downloading' || Math.floor(status.progress) !== previousProgress)
+    ) {
+      options.onStatusChange(status);
+    }
+  }
+
   function current(): SystemUpgradeStatus {
     if (options.cacheDir && (status.stage === 'idle' || status.stage === 'complete')) void check();
     return status;
@@ -109,7 +122,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
       await Bun.write(attemptPaths.attempt, `${JSON.stringify(attempt, null, 2)}\n`);
       await Bun.write(attemptPaths.log, '');
     }
-    status = { ...status, stage: 'installing', progress: STAGES.installing, error: null, lastAttempt: attempt };
+    updateStatus({ ...status, stage: 'installing', progress: STAGES.installing, error: null, lastAttempt: attempt });
     try {
       const proc = spawn(
         workerLauncherCommand(
@@ -130,7 +143,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
       );
       const launcherExitCode = await proc.exited;
       if (launcherExitCode !== 0) throw new Error(`upgrade worker launcher exited with code ${launcherExitCode}`);
-      status = { ...status, stage: 'restarting', progress: STAGES.restarting, error: null };
+      updateStatus({ ...status, stage: 'restarting', progress: STAGES.restarting, error: null });
       scheduleExit();
     } catch (error) {
       installing = false;
@@ -151,7 +164,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
   async function runCheck(): Promise<void> {
     prepared = null;
     selectedRelease = null;
-    status = {
+    updateStatus({
       available: false,
       currentVersion: MONAD_VERSION,
       latestVersion: null,
@@ -162,7 +175,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
       bytesPerSecond: null,
       error: null,
       lastAttempt: status.lastAttempt
-    };
+    });
     try {
       const release = await resolveRelease(channel, {
         apiBaseUrl: options.env?.MONAD_RELEASE_API_BASE_URL ?? Bun.env.MONAD_RELEASE_API_BASE_URL,
@@ -172,13 +185,13 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
       });
       if (!release) throw new Error(`no ${channel} release found`);
       const available = shouldInstallRelease(MONAD_VERSION, release.version, channel, false);
-      status = { ...status, available, latestVersion: release.version };
+      updateStatus({ ...status, available, latestVersion: release.version }, false);
       if (!available) {
-        status = { ...status, stage: 'complete', progress: STAGES.complete };
+        updateStatus({ ...status, stage: 'complete', progress: STAGES.complete });
         return;
       }
       selectedRelease = release;
-      status = { ...status, stage: 'ready', progress: 0, error: null };
+      updateStatus({ ...status, stage: 'ready', progress: 0, error: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       fail(message);
@@ -198,7 +211,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
       if (!selectedRelease) throw new Error('system upgrade release is unavailable');
       if (!options.cacheDir) throw new Error('system upgrade cache directory is unavailable');
       const release = selectedRelease;
-      status = { ...status, stage: 'downloading', progress: STAGES.downloading, error: null };
+      updateStatus({ ...status, stage: 'downloading', progress: STAGES.downloading, error: null });
       prepared = await prepareUpgradeAssets({
         directory: join(
           options.cacheDir,
@@ -210,18 +223,18 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
         platform,
         release,
         onProgress: ({ downloadedBytes, totalBytes, bytesPerSecond }) => {
-          status = {
+          updateStatus({
             ...status,
             stage: 'downloading',
             progress: totalBytes === 0 ? STAGES.downloading : 10 + (downloadedBytes / totalBytes) * 75,
             downloadedBytes,
             totalBytes,
             bytesPerSecond
-          };
+          });
         }
       });
-      status = { ...status, stage: 'verifying', progress: 90, bytesPerSecond: 0 };
-      status = { ...status, stage: 'ready', progress: STAGES.ready, error: null };
+      updateStatus({ ...status, stage: 'verifying', progress: 90, bytesPerSecond: 0 });
+      updateStatus({ ...status, stage: 'ready', progress: STAGES.ready, error: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       fail(message);
@@ -229,7 +242,7 @@ export function createSystemUpgradeModule(options: SystemUpgradeOptions = {}) {
   }
 
   function fail(error: string): void {
-    status = { ...status, stage: 'failed', progress: STAGES.failed, bytesPerSecond: 0, error };
+    updateStatus({ ...status, stage: 'failed', progress: STAGES.failed, bytesPerSecond: 0, error });
   }
 
   return { getStatus: current, start };

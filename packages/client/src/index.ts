@@ -44,7 +44,7 @@ import {
 import { type ControlSubscriptionOptions, EventSocket } from './event-socket.ts';
 import { createMonadTreaty, makeLoopbackHttpsFetcher, makeUnixFetcher } from './treaty.ts';
 
-export type { ControlSubscriptionOptions } from './event-socket.ts';
+export type { ControlConnectionInfo, ControlSubscriptionOptions } from './event-socket.ts';
 
 export interface MonadClientOptions {
   /** Daemon base URL, e.g. "https://127.0.0.1:47749". */

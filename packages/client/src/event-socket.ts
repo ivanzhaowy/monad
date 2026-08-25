@@ -8,8 +8,11 @@ import { eventNotificationSchema } from '@monad/protocol';
 
 export type EventHandler = (event: Event) => void;
 export type InteractionEventHandler = (event: InteractionEvent) => void;
+export interface ControlConnectionInfo {
+  reconnected: boolean;
+}
 export interface ControlSubscriptionOptions {
-  onOpen?: () => void;
+  onOpen?: (connection: ControlConnectionInfo) => void;
 }
 
 /** Reconnect backoff schedule (ms), clamped to the last entry. */
@@ -21,6 +24,7 @@ export class EventSocket {
   private closed = false;
   private reconnectAttempt = 0;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private hasOpened = false;
 
   private readonly controlHandlers = new Map<EventHandler, ControlSubscriptionOptions>();
   private readonly interactionHandlers = new Set<InteractionEventHandler>();
@@ -31,7 +35,7 @@ export class EventSocket {
     const first = this.totalHandlers() === 0;
     this.controlHandlers.set(onEvent, options);
     if (first) this.openAndSubscribe();
-    else if (this.ws?.readyState === WebSocket.OPEN) options.onOpen?.();
+    else if (this.ws?.readyState === WebSocket.OPEN) options.onOpen?.({ reconnected: false });
     return () => {
       this.controlHandlers.delete(onEvent);
       this.unsubscribeIfIdle();
@@ -64,10 +68,12 @@ export class EventSocket {
     this.ws = ws;
 
     ws.addEventListener('open', () => {
+      const reconnected = this.hasOpened;
+      this.hasOpened = true;
       this.connecting = false;
       this.reconnectAttempt = 0;
       this.resubscribeAll();
-      for (const { onOpen } of this.controlHandlers.values()) onOpen?.();
+      for (const { onOpen } of this.controlHandlers.values()) onOpen?.({ reconnected });
     });
     ws.addEventListener('message', (ev: MessageEvent) => this.onMessage(ev));
     ws.addEventListener('close', () => this.onClose(ws));

@@ -17,6 +17,7 @@ import { RPC_ERRORS } from '@monad/protocol';
 
 import { HandlerError } from '#/handlers/handler-error.ts';
 import { InteractionService } from '#/interactions/service.ts';
+import { makeEvent } from '#/services/event-bus.ts';
 import { createConnectionState, handleRpcMessage } from '#/transports/jsonrpc/index.ts';
 import { buildHandlers, mockModel } from '../../helpers.ts';
 
@@ -398,6 +399,35 @@ test('control.subscribe is idempotent and unsubscribe disposes', async () => {
     { jsonrpc: '2.0', id: 1, result: { subscribed: true } },
     { jsonrpc: '2.0', id: 1, result: { subscribed: true } },
     { jsonrpc: '2.0', id: 1, result: {} }
+  ]);
+});
+
+test('control.subscribe forwards system upgrade status over NDJSON transports', async () => {
+  const handlers = buildHandlers(mockModel(['hi']));
+  const state = createConnectionState();
+  const out: Msg[] = [];
+  await handleRpcMessage(rpc('control.subscribe', {}), state, handlers, (message) => out.push(message));
+
+  const event = makeEvent('ses_upgrade00001', 'system.upgrade.updated', {
+    available: true,
+    currentVersion: '0.1.7',
+    latestVersion: '0.1.8',
+    stage: 'downloading',
+    progress: 42,
+    downloadedBytes: 420,
+    totalBytes: 1000,
+    bytesPerSecond: 84,
+    error: null,
+    lastAttempt: null
+  });
+  handlers.bus.publish(event);
+
+  expect(out.map((message) => ('method' in message ? message.params : message.result))).toEqual([
+    { subscribed: true },
+    {
+      sessionId: event.sessionId,
+      event
+    }
   ]);
 });
 

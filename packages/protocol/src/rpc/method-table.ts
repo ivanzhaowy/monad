@@ -558,6 +558,7 @@ export const RPC_ONLY_METHODS = {
       'task.failed',
       'mcp.status_updated',
       'mesh.catalog.updated',
+      'system.upgrade.updated',
       'session.plan.todo_upserted',
       'session.plan.todo_removed'
     ] satisfies EventType[]

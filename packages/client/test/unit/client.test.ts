@@ -616,10 +616,10 @@ test('subscribeControl reports every successful websocket connection', async () 
   globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
 
   const client = new MonadClient({ baseUrl: 'http://127.0.0.1:52749' });
-  let openCount = 0;
+  const connections: Array<{ reconnected: boolean }> = [];
   client.subscribeControl(() => {}, {
-    onOpen: () => {
-      openCount++;
+    onOpen: (connection) => {
+      connections.push(connection);
     }
   });
 
@@ -628,7 +628,7 @@ test('subscribeControl reports every successful websocket connection', async () 
   await waitFor(() => sockets.length === 2, { message: 'the closed control socket never reconnected' });
   sockets[1]?.emit('open');
 
-  expect(openCount).toBe(2);
+  expect(connections).toEqual([{ reconnected: false }, { reconnected: true }]);
   expect(sockets.length).toBe(2);
   expect(sent.map((value) => JSON.parse(value))).toEqual([
     { jsonrpc: '2.0', method: 'control.subscribe', params: {} },

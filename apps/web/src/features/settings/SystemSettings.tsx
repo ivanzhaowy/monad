@@ -25,7 +25,7 @@ import {
 } from '@monad/client-rtk';
 import { Badge, Button, Progress, Skeleton } from '@monad/ui';
 import { isUpgradeAvailable } from '@monad/utils/release-version';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useT } from '#/components/I18nProvider';
 import { MonadLoading } from '#/components/MonadLoading';
@@ -58,15 +58,12 @@ export function SystemSettings() {
   const [deleteSession] = useDeleteSessionMutation();
   const [clearingAllSessions, setClearingAllSessions] = useState(false);
   const [sessionsCleared, setSessionsCleared] = useState(false);
-  const [upgradePolling, setUpgradePolling] = useState(false);
   const [developerModeRestarting, setDeveloperModeRestarting] = useState(false);
 
   const version = health?.version ?? '—';
   const latestVersion = (health as { latestVersion?: string } | undefined)?.latestVersion;
   const [startSystemUpgrade, { isLoading: isStartingUpgrade }] = useStartSystemUpgradeMutation();
-  const { data: upgradeStatus } = useGetSystemUpgradeQuery(undefined, {
-    pollingInterval: isStartingUpgrade || upgradePolling ? 1000 : 0
-  });
+  const { data: upgradeStatus } = useGetSystemUpgradeQuery();
   const upgradeVersion = upgradeStatus?.latestVersion ?? latestVersion;
   const hasUpgrade =
     upgradeStatus?.available === true || Boolean(latestVersion && isUpgradeAvailable(version, latestVersion));
@@ -77,10 +74,6 @@ export function SystemSettings() {
     upgradeStage === 'verifying' ||
     upgradeStage === 'installing' ||
     upgradeStage === 'restarting';
-
-  useEffect(() => {
-    setUpgradePolling(upgradeActive);
-  }, [upgradeActive]);
 
   async function handleClearAllSessions() {
     if (sessionIds.length === 0) return;

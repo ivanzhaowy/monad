@@ -10,18 +10,6 @@ import { useT } from '#/components/I18nProvider';
 import { ThemeToggle } from '#/components/ThemeToggle';
 import { watchUpgradeRestartAndReload } from '#/lib/monad-store';
 
-const BACKGROUND_CHECK_INTERVAL_MS = 5 * 60_000;
-
-function upgradeStatusNeedsPolling(stage: SystemUpgradeStatus['stage'] | undefined): boolean {
-  return (
-    stage === 'checking' ||
-    stage === 'downloading' ||
-    stage === 'verifying' ||
-    stage === 'installing' ||
-    stage === 'restarting'
-  );
-}
-
 function upgradeStatusIsBusy(stage: SystemUpgradeStatus['stage'] | undefined): boolean {
   return stage === 'downloading' || stage === 'verifying' || stage === 'installing' || stage === 'restarting';
 }
@@ -38,12 +26,9 @@ export function SidebarUpgradeControl({
   hasUpgradeHint?: boolean;
 }) {
   const t = useT();
-  const [initialCheckPending, setInitialCheckPending] = useState(true);
   const [upgradeInitiated, setUpgradeInitiated] = useState(false);
-  const [upgradePolling, setUpgradePolling] = useState(false);
   const [startSystemUpgrade, { isLoading: isStartingUpgrade }] = useStartSystemUpgradeMutation();
   const { data: upgradeStatus } = useGetSystemUpgradeQuery(undefined, {
-    pollingInterval: initialCheckPending || upgradeInitiated || upgradePolling ? 1000 : BACKGROUND_CHECK_INTERVAL_MS,
     refetchOnMountOrArgChange: true,
     skip: !daemonOnline
   });
@@ -56,9 +41,7 @@ export function SidebarUpgradeControl({
   );
 
   useEffect(() => {
-    if (stage === 'complete' || stage === 'failed' || stage === 'ready') setInitialCheckPending(false);
     if (stage === 'failed') setUpgradeInitiated(false);
-    setUpgradePolling(upgradeStatusNeedsPolling(stage));
   }, [stage]);
 
   if (!upgradeVisible) return <ThemeToggle />;

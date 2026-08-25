@@ -156,7 +156,8 @@ export function createDaemonHandlers(deps: DaemonHandlerDeps) {
   const clarify = createClarifyHandlers(interactions);
   const systemUpgrade = createSystemUpgradeModule({
     cacheDir: join(paths.cache, 'upgrade'),
-    getUpgradeInfo: deps.getUpgradeInfo
+    getUpgradeInfo: deps.getUpgradeInfo,
+    onStatusChange: (status) => deps.bus.publish(makeEvent(newId('ses'), 'system.upgrade.updated', status))
   });
   const system = createSystemHandlers(systemUpgrade);
   const delegation = createDelegationHandlers(deps.delegation);
