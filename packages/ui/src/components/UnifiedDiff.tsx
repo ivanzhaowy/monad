@@ -223,9 +223,9 @@ function Token({
   return (
     <span
       className={cn(
-        'dark:!bg-[var(--shiki-dark-bg)] dark:!text-[var(--shiki-dark)]',
-        emphasized && kind === 'addition' && 'dark:!bg-emerald-400/20 rounded-sm bg-emerald-500/20',
-        emphasized && kind === 'deletion' && 'dark:!bg-red-400/20 rounded-sm bg-red-500/20'
+        'dark:bg-(--shiki-dark-bg)! dark:text-(--shiki-dark)!',
+        emphasized && kind === 'addition' && 'rounded-[1px] bg-emerald-500/20 dark:bg-emerald-400/20!',
+        emphasized && kind === 'deletion' && 'rounded-[1px] bg-red-500/20 dark:bg-red-400/20!'
       )}
       style={
         {
