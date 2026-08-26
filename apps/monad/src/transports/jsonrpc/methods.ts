@@ -174,6 +174,7 @@ export const RPC_HANDLERS: RpcHandlerMap = {
   'settings.skills.set': (params, h: D) => h.skillsSettings.setSkillsSettings(params),
 
   'commands.list': (params, h: D) => h.commands.list(params),
+  'openWith.targets.list': (_params, h: D) => h.openWith.listTargets(),
   'graph.get': async (params, h: D) => h.graph.get(params),
   'memory.laws.get': (params, h: D) => h.laws.get(params),
 

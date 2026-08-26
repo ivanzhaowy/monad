@@ -59,6 +59,7 @@ import {
   startMeshAgentRequestSchema,
   startMeshAgentResponseSchema
 } from '../mesh-agent/index.ts';
+import { listOpenWithTargetsResponseSchema } from '../open-with.ts';
 import {
   consumeSessionAttentionRequestSchema,
   consumeSessionAttentionResponseSchema,
@@ -359,6 +360,10 @@ export const UNIVERSAL_METHODS = {
     http: { verb: 'GET', template: '/v1/commands' },
     query: commandsListQuerySchema,
     result: commandsListResponseSchema
+  },
+  'openWith.targets.list': {
+    http: { verb: 'GET', template: '/v1/open-with/targets' },
+    result: listOpenWithTargetsResponseSchema
   },
   'graph.get': {
     http: { verb: 'GET', template: '/v1/graph' },

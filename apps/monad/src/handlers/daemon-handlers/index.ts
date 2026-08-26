@@ -81,6 +81,7 @@ import { nativeAgentMemberDeliveryCoordinatorFor } from '#/services/native-agent
 import { parseProjectAskAnswers } from '#/services/native-agent/project-ask-answers.ts';
 import { createNativeAgentProjectAskRecovery } from '#/services/native-agent/project-ask-recovery.ts';
 import { createNativeAgentSessionMembersService } from '#/services/native-agent/session-members.ts';
+import { createOpenWithDiscovery } from '#/services/open-with/index.ts';
 import licensesData from '../../../generated/licenses.json';
 import { createInitHandlers } from './handlers-init.ts';
 import {
@@ -245,6 +246,7 @@ export function createDaemonHandlers(deps: DaemonHandlerDeps) {
       };
     }
   };
+  const openWith = createOpenWithDiscovery({ cacheDirectory: join(paths.cache, 'open-with-icons') });
 
   // Locale: a single global setting (cfg.locale) resolved against the registered language packs.
   // `set` persists + hot-reloads the i18n gateway so channel/command replies switch immediately;
@@ -509,6 +511,7 @@ export function createDaemonHandlers(deps: DaemonHandlerDeps) {
       };
     },
     init,
+    openWith,
     agent: createAgentModule({ paths, config: deps.configManager }),
     credential: createCredentialModule(deps.configManager),
     model: createModelModule({ ...deps, config: deps.configManager }),

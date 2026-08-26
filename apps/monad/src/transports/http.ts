@@ -90,6 +90,7 @@ import { createMem0DataController } from '#/transports/http/mem0-data/controller
 import { createMemoryController } from '#/transports/http/memory.ts';
 import { createMeshAgentController } from '#/transports/http/mesh-agent.ts';
 import { createNativeAgentController } from '#/transports/http/native-agent.ts';
+import { createOpenWithController } from '#/transports/http/open-with.ts';
 import { createOpenAiCompatController } from '#/transports/http/openai-compat.ts';
 import { createIpRateLimiter } from '#/transports/http/rate-limit.ts';
 import { createResponsesApiController } from '#/transports/http/responses-api/controller.ts';
@@ -468,6 +469,7 @@ export function createHttpTransport(
         .use(createDraftAttachmentsController(handlers))
         .use(createSkillsController(handlers))
         .use(createCommandsController(handlers))
+        .use(createOpenWithController(handlers))
         .use(createLicensesController(handlers))
         .use(createGraphController(handlers))
         .use(createMem0DataController(handlers))

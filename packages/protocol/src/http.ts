@@ -70,6 +70,7 @@ import {
   spawnSessionMemberRequestSchema
 } from './mesh-agent/index.ts';
 import { obscuraStatusResponseSchema, setObscuraRequestSchema } from './obscura.ts';
+import { listOpenWithTargetsResponseSchema } from './open-with.ts';
 import { pickDirectoryRequestSchema, pickDirectoryResponseSchema } from './pick-directory.ts';
 import { publicErrorDetailsSchema, publicErrorRequestIdSchema, publicErrorRetryableSchema } from './public-error.ts';
 import {
@@ -735,6 +736,11 @@ export const daemonHttpContract = {
     list: defineHttpEndpoint({
       query: commandsListQuerySchema,
       response: { 200: commandsListResponseSchema }
+    })
+  },
+  openWith: {
+    targets: defineHttpEndpoint({
+      response: { 200: listOpenWithTargetsResponseSchema }
     })
   },
   licenses: {

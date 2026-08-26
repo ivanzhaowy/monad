@@ -38,6 +38,7 @@ export * from './message-ingress.ts';
 export * from './message-types.ts';
 export * from './native-credential.ts';
 export * from './obscura.ts';
+export * from './open-with.ts';
 export * from './pagination.ts';
 export * from './peer.ts';
 export * from './pick-directory.ts';
