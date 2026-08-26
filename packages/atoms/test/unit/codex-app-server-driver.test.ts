@@ -156,3 +156,40 @@ test('Codex app-server does not restore a turn that completed beside its start r
   );
   await secondTurn;
 });
+
+test('Codex app-server runs session lifecycle through the owning live connection', async () => {
+  const sent: string[] = [];
+  const driver = new CodexAppServerDriver({ providerSessionRef: 'thread-live', workingPath: '/tmp/project' });
+  const opening = driver.attachChannel(
+    {
+      async send(frame) {
+        sent.push(String(frame));
+      },
+      close: async () => {}
+    },
+    { providerSessionRef: 'thread-live' }
+  );
+  const request = (method: string) =>
+    sent.map((frame) => JSON.parse(frame) as { id?: number; method?: string }).find((frame) => frame.method === method);
+
+  await driver.accept(packet(JSON.stringify({ id: request('initialize')?.id, result: {} })), collectingSink());
+  await Bun.sleep(0);
+  await driver.accept(
+    packet(JSON.stringify({ id: request('thread/resume')?.id, result: { thread: { id: 'thread-live' } } })),
+    collectingSink()
+  );
+  await opening;
+  const lifecycle = driver.controls.sessionLifecycle;
+  if (!lifecycle) throw new Error('expected Codex session lifecycle control');
+  const archiving = lifecycle.run('archive');
+  await Bun.sleep(0);
+  await driver.accept(packet(JSON.stringify({ id: request('thread/archive')?.id, result: {} })), collectingSink());
+  await archiving;
+
+  expect(sent.map((frame) => (JSON.parse(frame) as { method: string }).method)).toEqual([
+    'initialize',
+    'initialized',
+    'thread/resume',
+    'thread/archive'
+  ]);
+});

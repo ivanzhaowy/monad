@@ -24,49 +24,32 @@ type CodexLifecycleSpawn = (
 
 export interface CodexLifecycleOptions {
   env?: CodexLifecycleEnvironment;
-  timeoutMs?: number;
   spawn?: CodexLifecycleSpawn;
 }
 
-function targetResponseStart(input: string, id: number): number {
-  const numeric = input.indexOf(`{"id":${id}`);
-  const string = input.indexOf(`{"id":"${id}"`);
-  if (numeric < 0) return string;
-  if (string < 0) return numeric;
-  return Math.min(numeric, string);
-}
-
-function extractJsonRpcResponse(input: string, id: number): Record<string, unknown> | null | undefined {
-  const start = targetResponseStart(input, id);
-  if (start < 0) return undefined;
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let index = start; index < input.length; index += 1) {
-    const char = input[index];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (char === '\\') {
-      escaped = true;
-      continue;
-    }
-    if (char === '"') {
-      inString = !inString;
-      continue;
-    }
-    if (inString) continue;
-    if (char === '{') depth += 1;
-    if (char === '}') depth -= 1;
-    if (depth !== 0) continue;
+function extractJsonRpcResponse(input: string, id: number): Record<string, unknown> | undefined {
+  for (const line of input.split(/\r?\n/)) {
+    if (!line.trim()) continue;
     try {
-      return recordValue(JSON.parse(input.slice(start, index + 1))) ?? null;
-    } catch {
-      return null;
-    }
+      const record = recordValue(JSON.parse(line));
+      if (record?.id === id || record?.id === String(id)) return record;
+    } catch {}
   }
   return undefined;
+}
+
+function archivedThreadResult(result: Record<string, unknown>): boolean {
+  const thread = recordValue(result.thread);
+  return (
+    typeof thread?.path === 'string' &&
+    (thread.path.includes('/archived_sessions/') || thread.path.includes('\\archived_sessions\\'))
+  );
+}
+
+function mayAlreadyBeArchived(error: unknown): boolean {
+  return (
+    error instanceof Error && /no rollout found for thread id|thread .* (?:is archived|not found)/i.test(error.message)
+  );
 }
 
 async function runCodexThreadLifecycle(
@@ -86,14 +69,28 @@ async function runCodexThreadLifecycle(
   const decoder = new TextDecoder();
   const requestId = 2;
   let output = '';
-  const timeoutAt = Date.now() + (options.timeoutMs ?? 5000);
-  const consumeBufferedRecords = (): boolean | undefined => {
-    const record = extractJsonRpcResponse(output, requestId);
-    if (record === undefined) return undefined;
-    if (record === null) throw new Error(`codex ${method} returned malformed JSON-RPC`);
-    const error = recordValue(record.error);
-    if (error) throw new Error(`codex ${method} failed: ${String(error.message ?? 'unknown error')}`);
-    return true;
+  const waitForResponse = async (id: number, responseMethod: string): Promise<Record<string, unknown>> => {
+    while (true) {
+      const record = extractJsonRpcResponse(output, id);
+      if (record === undefined) {
+        const chunk = await reader.read();
+        if (!chunk.done) {
+          output += decoder.decode(chunk.value, { stream: true });
+          continue;
+        }
+        output += decoder.decode();
+        const finalRecord = extractJsonRpcResponse(output, id);
+        if (finalRecord === undefined) throw new Error(`codex ${responseMethod} exited before responding`);
+        const finalError = recordValue(finalRecord.error);
+        if (finalError) {
+          throw new Error(`codex ${responseMethod} failed: ${String(finalError.message ?? 'unknown error')}`);
+        }
+        return recordValue(finalRecord.result) ?? {};
+      }
+      const error = recordValue(record.error);
+      if (error) throw new Error(`codex ${responseMethod} failed: ${String(error.message ?? 'unknown error')}`);
+      return recordValue(record.result) ?? {};
+    }
   };
 
   try {
@@ -103,32 +100,20 @@ async function runCodexThreadLifecycle(
         capabilities: null
       })
     );
+    await waitForResponse(1, 'initialize');
     proc.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`);
     proc.stdin.write(jsonRpcRequest(method, requestId, { threadId: context.providerSessionRef }));
-
-    let pendingRead = reader.read();
-    while (Date.now() < timeoutAt) {
-      const chunk = await Promise.race([
-        pendingRead,
-        new Promise<{ done: false; value?: undefined; timedOut: true }>((resolve) =>
-          setTimeout(() => resolve({ done: false, timedOut: true }), 50)
-        )
-      ]);
-      if ('timedOut' in chunk) {
-        if (consumeBufferedRecords()) return;
-        continue;
-      }
-      if (chunk.done) {
-        if (consumeBufferedRecords()) return;
-        break;
-      }
-      output += decoder.decode(chunk.value, { stream: true });
-      pendingRead = reader.read();
+    try {
+      await waitForResponse(requestId, method);
+    } catch (error) {
+      if (method !== 'thread/archive' || !mayAlreadyBeArchived(error)) throw error;
+      proc.stdin.write(jsonRpcRequest('thread/read', 3, { threadId: context.providerSessionRef, includeTurns: false }));
+      const result = await waitForResponse(3, 'thread/read');
+      if (!archivedThreadResult(result)) throw error;
     }
   } finally {
     proc.kill();
   }
-  throw new Error(`codex ${method} timed out`);
 }
 
 export function archiveCodexSession(

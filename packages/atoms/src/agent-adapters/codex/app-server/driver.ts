@@ -103,7 +103,8 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
   readonly controls = {
     approvalResolution: { resolve: (resolution) => this.resolveApproval(resolution) },
     steer: { send: (input) => this.enqueueInput(input, true) },
-    interrupt: { run: () => this.interrupt() }
+    interrupt: { run: () => this.interrupt() },
+    sessionLifecycle: { run: (action) => this.runSessionLifecycle(action) }
   } as ResidentProviderDriver['controls'];
   private channel?: SessionEventChannel;
   private decoder = new TextDecoder();
@@ -371,6 +372,11 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
     const turnId = codexRuntimeState(this.handle).currentTurnId;
     if (!turnId) return;
     await this.request('turn/interrupt', { threadId, turnId }, 'interrupt');
+  }
+
+  private async runSessionLifecycle(action: 'archive' | 'unarchive' | 'delete'): Promise<void> {
+    const threadId = await this.requireThreadId();
+    await this.request(`thread/${action}`, { threadId }, 'sessionLifecycle');
   }
 
   private async resolveApproval(resolution: MeshAgentApprovalResolutionRequest): Promise<void> {

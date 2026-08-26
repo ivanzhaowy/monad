@@ -74,19 +74,20 @@ function context(
 test('Codex lifecycle hooks call provider app-server thread methods', async () => {
   const argvCalls: string[][] = [];
   const requests: unknown[] = [];
-  const response = new TextEncoder().encode('{"id":2,"result":{}}\n');
   const spawn = (argv: string[]) => {
     argvCalls.push(argv);
+    let output: ReadableStreamDefaultController<Uint8Array>;
     return {
       stdin: {
         write(chunk: string) {
-          requests.push(JSON.parse(chunk.trim()) as unknown);
+          const request = JSON.parse(chunk.trim()) as { id?: number };
+          requests.push(request);
+          if (request.id) output.enqueue(new TextEncoder().encode(`{"id":${request.id},"result":{}}\n`));
         }
       },
       stdout: new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(response);
-          controller.close();
+          output = controller;
         }
       }),
       kill() {}
@@ -94,16 +95,13 @@ test('Codex lifecycle hooks call provider app-server thread methods', async () =
   };
 
   await archiveCodexSession(context('thread_archive'), {
-    spawn,
-    timeoutMs: 500
+    spawn
   });
   await unarchiveCodexSession(context('thread_unarchive'), {
-    spawn,
-    timeoutMs: 500
+    spawn
   });
   await deleteCodexSession(context('thread_delete'), {
-    spawn,
-    timeoutMs: 500
+    spawn
   });
 
   expect(argvCalls).toEqual([
@@ -122,6 +120,104 @@ test('Codex lifecycle hooks call provider app-server thread methods', async () =
     { method: 'initialized' },
     { method: 'thread/delete', id: 2, params: { threadId: 'thread_delete' } }
   ]);
+});
+
+test('Codex lifecycle waits for the provider result before completing', async () => {
+  let output: ReadableStreamDefaultController<Uint8Array>;
+  let releaseArchive = () => {};
+  let actionObserved = () => {};
+  const actionSeen = new Promise<void>((resolve) => {
+    actionObserved = resolve;
+  });
+  const archiveResult = new Promise<void>((resolve) => {
+    releaseArchive = resolve;
+  });
+  let killed = false;
+  const operation = archiveCodexSession(context('thread_delayed'), {
+    spawn: () => ({
+      stdin: {
+        write(chunk: string) {
+          const request = JSON.parse(chunk.trim()) as { id?: number };
+          if (request.id === 1) output.enqueue(new TextEncoder().encode('{"id":1,"result":{}}\n'));
+          if (request.id === 2) {
+            actionObserved();
+            void archiveResult.then(() => output.enqueue(new TextEncoder().encode('{"id":2,"result":{}}\n')));
+          }
+        }
+      },
+      stdout: new ReadableStream<Uint8Array>({
+        start(controller) {
+          output = controller;
+        }
+      }),
+      kill() {
+        killed = true;
+      }
+    })
+  });
+  let completed = false;
+  void operation.then(
+    () => {
+      completed = true;
+    },
+    () => {}
+  );
+
+  await actionSeen;
+  expect(completed).toBe(false);
+  releaseArchive();
+  await operation;
+  expect({ completed, killed }).toEqual({ completed: true, killed: true });
+});
+
+test('Codex archive confirms an already archived provider thread', async () => {
+  const requests: unknown[] = [];
+  let output: ReadableStreamDefaultController<Uint8Array>;
+  let killed = false;
+
+  await archiveCodexSession(context('thread_archived'), {
+    spawn: () => ({
+      stdin: {
+        write(chunk: string) {
+          const request = JSON.parse(chunk.trim()) as { id?: number };
+          requests.push(request);
+          if (request.id === 1) output.enqueue(new TextEncoder().encode('{"result":{},"id":1}\n'));
+          if (request.id === 2) {
+            output.enqueue(
+              new TextEncoder().encode(
+                '{"error":{"code":-32600,"message":"no rollout found for thread id thread_archived"},"id":2}\n'
+              )
+            );
+          }
+          if (request.id === 3) {
+            output.enqueue(
+              new TextEncoder().encode(
+                '{"result":{"thread":{"id":"thread_archived","path":"/tmp/archived_sessions/thread_archived.jsonl"}},"id":3}\n'
+              )
+            );
+          }
+        }
+      },
+      stdout: new ReadableStream<Uint8Array>({
+        start(controller) {
+          output = controller;
+        }
+      }),
+      kill() {
+        killed = true;
+      }
+    })
+  });
+
+  expect({ killed, requests }).toEqual({
+    killed: true,
+    requests: [
+      { method: 'initialize', id: 1, params: { clientInfo: { name: 'monad', version: '0' }, capabilities: null } },
+      { method: 'initialized' },
+      { method: 'thread/archive', id: 2, params: { threadId: 'thread_archived' } },
+      { method: 'thread/read', id: 3, params: { threadId: 'thread_archived', includeTurns: false } }
+    ]
+  });
 });
 
 test('Claude delete tolerates a non-background session and removes its exact local state', async () => {
