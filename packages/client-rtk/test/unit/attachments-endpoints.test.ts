@@ -74,7 +74,7 @@ test('getFilePreview: maps a non-ok response to an error', async () => {
   expect((res.error as { status?: number } | undefined)?.status).toBe(410);
 });
 
-test('getFilePreview: reads a session-scoped local path', async () => {
+test('getFilePreview: reads a human-selected local path', async () => {
   let observedPath: string | undefined;
   const client = fakeClientWithFetch(async (path) => {
     observedPath = path;
@@ -94,14 +94,10 @@ test('getFilePreview: reads a session-scoped local path', async () => {
   const store = createMonadStore({ client });
 
   const res = await dispatchEndpoint(store, 'getFilePreview', {
-    path: '/workspace/report.md',
-    sessionId: 'ses_100000000000',
-    projectMemberId: 'pmem_100000000000'
+    path: '/workspace/report.md'
   });
 
-  expect(observedPath).toBe(
-    '/v1/file-preview?path=%2Fworkspace%2Freport.md&sessionId=ses_100000000000&projectMemberId=pmem_100000000000'
-  );
+  expect(observedPath).toBe('/v1/file-preview?path=%2Fworkspace%2Freport.md');
   expect((res.data as { text?: string } | undefined)?.text).toBe('hello');
 });
 

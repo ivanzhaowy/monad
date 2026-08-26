@@ -1,8 +1,11 @@
 import type { AgentObservationEvent } from '@monad/protocol';
 
-import { CompactFilePath, FileIcon, ObservationMeta, UnifiedDiff } from '@monad/ui';
+import { EyeIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { Button, CompactFilePath, FileIcon, ObservationMeta, UnifiedDiff } from '@monad/ui';
 
 import { workplaceExperienceT } from '../../../i18n.ts';
+import { useFilePreviewContext } from '../file-preview-context.tsx';
 import { useObservationDisclosure } from './disclosure.tsx';
 import { observationContractRawEvents } from './provenance.ts';
 
@@ -274,6 +277,8 @@ function CodexFileChangePath({ file }: { file: CodexFileChange }): React.ReactEl
 }
 
 function CodexFileChangeRow({ file }: { file: CodexFileChange }): React.ReactElement {
+  const t = workplaceExperienceT();
+  const { onOpenFilePath } = useFilePreviewContext();
   const [diffOpen, setDiffOpen] = useObservationDisclosure(`file-change/diff/${file.path}`);
   const summary = (
     <>
@@ -288,20 +293,38 @@ function CodexFileChangeRow({ file }: { file: CodexFileChange }): React.ReactEle
       />
     </>
   );
+  const path = file.movePath ?? file.path;
+  const openAction = onOpenFilePath ? (
+    <Button
+      aria-label={t('web.chat.openAttachment', { name: path })}
+      className="pointer-events-none absolute top-1/2 right-3 z-10 size-6 -translate-y-1/2 border border-border/60 bg-background opacity-0 transition-opacity focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/file-change-row:pointer-events-auto group-hover/file-change-row:opacity-100"
+      data-file-action="open"
+      onClick={() => onOpenFilePath(path)}
+      size="icon-sm"
+      title={t('web.chat.openAttachment', { name: path })}
+      type="button"
+      variant="ghost"
+    >
+      <HugeiconsIcon icon={EyeIcon} />
+    </Button>
+  ) : null;
   return (
     <section>
-      {file.diff ? (
-        <button
-          aria-expanded={diffOpen}
-          className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left hover:bg-secondary/45"
-          onClick={() => setDiffOpen(!diffOpen)}
-          type="button"
-        >
-          {summary}
-        </button>
-      ) : (
-        <div className="flex min-w-0 items-center gap-3 px-4 py-3">{summary}</div>
-      )}
+      <div className="group/file-change-row relative flex min-w-0 items-center transition-colors hover:bg-accent">
+        {file.diff ? (
+          <button
+            aria-expanded={diffOpen}
+            className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+            onClick={() => setDiffOpen(!diffOpen)}
+            type="button"
+          >
+            {summary}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3">{summary}</div>
+        )}
+        {openAction}
+      </div>
       {diffOpen && file.diff ? (
         <UnifiedDiff
           added={file.additions}

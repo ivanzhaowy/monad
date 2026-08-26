@@ -1,11 +1,12 @@
 import type { AgentObservationEvent } from '@monad/protocol';
 
 import { expect, test } from 'bun:test';
-import { parseUnifiedDiff } from '@monad/ui';
+import { FileReadCard, parseUnifiedDiff } from '@monad/ui';
 import { fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { builtinAgentAdapters } from '../../src/agent-adapters/index.ts';
+import { FilePreviewContext } from '../../src/workplace-experiences/chat-room/components/file-preview-context.tsx';
 import { agentObservationCards } from '../../src/workplace-experiences/chat-room/components/observation/card-projection.ts';
 import {
   CodexFileChangeCard,
@@ -261,6 +262,35 @@ test('Codex fileChange controls reveal the remaining files and an individual dif
     expandedFiles:
       '+ 6 - 2 docs/plan.md + 2 - 1 packages/atoms/src/adapter.ts + 1 - 1 packages/atoms/src/index.ts + 1 - 0 packages/atoms/test/adapter.test.ts + 2 - 0 Show fewer files'
   });
+});
+
+test('file card hover actions open read and changed files in the view target', () => {
+  const opened: string[] = [];
+  const onOpenFilePath = (path: string) => opened.push(path);
+  const changedPath = '/workspace/changed.ts';
+  const readPath = '/workspace/read.ts';
+  const rendered = render(
+    <FilePreviewContext.Provider value={{ attachments: [], onOpenFilePath }}>
+      <CodexFileChangeCard
+        view={{
+          additions: 1,
+          deletions: 0,
+          files: [{ additions: 1, deletions: 0, kind: 'update', path: changedPath }],
+          status: 'completed'
+        }}
+      />
+      <FileReadCard
+        onOpen={() => onOpenFilePath(readPath)}
+        openLabel={`Open ${readPath}`}
+        view={{ content: 'export {}', path: readPath, provider: 'codex', type: 'Read' }}
+      />
+    </FilePreviewContext.Provider>
+  );
+
+  fireEvent.click(rendered.getByRole('button', { name: `Open ${changedPath}` }));
+  fireEvent.click(rendered.getByRole('button', { name: `Open ${readPath}` }));
+
+  expect(opened).toEqual([changedPath, readPath]);
 });
 
 test('file change titles distinguish create and edit operations across running and completed states', () => {

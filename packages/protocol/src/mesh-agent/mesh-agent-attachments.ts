@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { attachmentIdSchema, projectMemberIdSchema, sessionIdSchema } from '../ids.ts';
+import { attachmentIdSchema } from '../ids.ts';
 import { absolutePath } from './mesh-agent-paths.ts';
 
 // Inline request-body cap (DoS guard). Longer content is spilled to a file and referenced as an
@@ -66,7 +66,7 @@ export type NativeAgentAttachmentInput = z.infer<typeof nativeAgentAttachmentInp
 
 export const filePreviewTargetSchema = z.union([
   z.object({ attachmentId: attachmentIdSchema }),
-  z.object({ path: z.string().min(1), sessionId: sessionIdSchema, projectMemberId: projectMemberIdSchema })
+  z.object({ path: z.string().min(1) })
 ]);
 export type FilePreviewTarget = z.infer<typeof filePreviewTargetSchema>;
 

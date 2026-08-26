@@ -1,5 +1,9 @@
 import type { BundledLanguage } from 'shiki';
 
+import { EyeIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+
+import { Button } from './Button';
 import { CodeBlock, CodeBlockCopyButtonOverlay } from './CodeBlock';
 import { CompactFilePath } from './CompactFilePath';
 import { FileIcon, fileBaseName } from './FileIcon';
@@ -15,10 +19,14 @@ export interface FileReadCardView {
 export function FileReadCard({
   copyCodeLabel,
   copyPathLabel,
+  onOpen,
+  openLabel,
   view
 }: {
   copyCodeLabel?: string;
   copyPathLabel?: string;
+  onOpen?: () => void;
+  openLabel?: string;
   view: FileReadCardView;
 }) {
   const content = fileReadDisplayContent(view.content, view.provider);
@@ -35,7 +43,7 @@ export function FileReadCard({
       showLineNumbers={fileReadShowsGeneratedLineNumbers(view.provider)}
     >
       <div
-        className="group/file-read-path relative flex min-w-0 items-center gap-2 border-border/70 border-b px-3 py-2 font-ui text-[11px] text-muted-foreground"
+        className="group/file-read-path relative flex min-w-0 items-center gap-2 border-border/70 border-b px-3 py-2 font-ui text-[11px] text-muted-foreground transition-colors hover:bg-accent"
         data-file-read-copy-target="path"
       >
         <FileIcon
@@ -46,11 +54,29 @@ export function FileReadCard({
           className="flex-1"
           path={view.path}
         />
+        {onOpen && openLabel ? (
+          <Button
+            aria-label={openLabel}
+            className="pointer-events-none absolute top-1/2 right-2 z-20 size-6 -translate-y-1/2 border border-border/60 bg-background opacity-0 transition-opacity focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/file-read-path:pointer-events-auto group-hover/file-read-path:opacity-100"
+            data-file-action="open"
+            onClick={onOpen}
+            size="icon-sm"
+            title={openLabel}
+            type="button"
+            variant="ghost"
+          >
+            <HugeiconsIcon icon={EyeIcon} />
+          </Button>
+        ) : null}
         {copyPathLabel ? (
           <CodeBlockCopyButtonOverlay
             aria-label={copyPathLabel}
             buttonClassName="border-0 bg-transparent hover:bg-background"
-            className="pt-1 opacity-0 transition-opacity group-focus-within/file-read-path:opacity-100 group-hover/file-read-path:opacity-100"
+            className={
+              onOpen
+                ? 'right-7 pt-1 opacity-0 transition-opacity group-hover/file-read-path:opacity-100 has-[:focus-visible]:opacity-100'
+                : 'pt-1 opacity-0 transition-opacity group-hover/file-read-path:opacity-100 has-[:focus-visible]:opacity-100'
+            }
             data-copy-target="path"
             value={view.path}
           />

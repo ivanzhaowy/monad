@@ -9,7 +9,7 @@ import type {
 import type { createDaemonHandlers } from '#/handlers/daemon-handlers/index.ts';
 
 import { realpath, stat } from 'node:fs/promises';
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 import {
   attachmentPreviewText,
   isPdfAttachmentMime,
@@ -144,34 +144,19 @@ export function createNativeAgentAttachmentReader(store: ReturnType<typeof creat
     return resolved;
   }
 
-  async function currentLocalPath(path: string, roots: readonly string[]): Promise<string> {
-    if (roots.length === 0) {
-      throw new HandlerError('forbidden', 'local file preview has no accessible roots', 'ATTACHMENT_WORKSPACE_MISSING');
+  async function currentLocalPath(path: string): Promise<string> {
+    try {
+      const resolvedPath = await realpath(path);
+      const stats = await stat(resolvedPath);
+      if (!stats.isFile()) throw new Error('not a regular file');
+      return resolvedPath;
+    } catch {
+      throw new HandlerError(
+        'gone',
+        `local file no longer exists or is unreadable: ${path}`,
+        'ATTACHMENT_FILE_MISSING'
+      );
     }
-    const resolvedRoots = (
-      await Promise.all(
-        roots.map(async (root) => {
-          try {
-            return await realpath(root);
-          } catch {
-            return null;
-          }
-        })
-      )
-    ).filter((root): root is string => root !== null);
-    const candidates = isAbsolute(path) ? [path] : resolvedRoots.map((root) => resolve(root, path));
-    for (const candidate of candidates) {
-      try {
-        const resolvedPath = await realpath(candidate);
-        const stats = await stat(resolvedPath);
-        if (!stats.isFile()) continue;
-        for (const resolvedRoot of resolvedRoots) {
-          const rel = relative(resolvedRoot, resolvedPath);
-          if (!rel || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))) return resolvedPath;
-        }
-      } catch {}
-    }
-    throw new HandlerError('forbidden', `local file is outside accessible roots: ${path}`, 'ATTACHMENT_PATH_FORBIDDEN');
   }
 
   async function readResource(
@@ -225,13 +210,12 @@ export function createNativeAgentAttachmentReader(store: ReturnType<typeof creat
   return {
     async preview(
       target: FilePreviewTarget,
-      options: { download: boolean; inline: boolean },
-      roots: readonly string[] = []
+      options: { download: boolean; inline: boolean }
     ): Promise<Response | FilePreviewReadResponse> {
       if ('attachmentId' in target) {
         return readResource(await registeredResource(target.attachmentId), options);
       }
-      const path = await currentLocalPath(target.path, roots);
+      const path = await currentLocalPath(target.path);
       const file = Bun.file(path);
       const mime = file.type.split(';')[0]?.trim() || 'application/octet-stream';
       return readResource({ path, name: basename(path), mime, bytes: file.size }, options);

@@ -110,23 +110,11 @@ export function createNativeAgentController(handlers: ReturnType<typeof createDa
       const url = new URL(request.url);
       const attachmentId = url.searchParams.get('attachmentId');
       const path = url.searchParams.get('path');
-      const sessionId = url.searchParams.get('sessionId');
-      const projectMemberId = url.searchParams.get('projectMemberId');
-      const target = filePreviewTargetSchema.parse(
-        attachmentId ? { attachmentId } : { path, sessionId, projectMemberId }
-      );
-      const roots =
-        'path' in target
-          ? attachmentRoots({ sessionId: target.sessionId, projectMemberId: target.projectMemberId })
-          : [];
-      return attachmentReader.preview(
-        target,
-        {
-          download: url.searchParams.get('download') === '1',
-          inline: url.searchParams.get('inline') === '1'
-        },
-        roots
-      );
+      const target = filePreviewTargetSchema.parse(attachmentId ? { attachmentId } : { path });
+      return attachmentReader.preview(target, {
+        download: url.searchParams.get('download') === '1',
+        inline: url.searchParams.get('inline') === '1'
+      });
     })
     .get(
       '/internal/native-agent/session/members',

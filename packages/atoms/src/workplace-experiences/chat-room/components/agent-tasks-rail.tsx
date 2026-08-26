@@ -724,6 +724,16 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
   });
   const observedAgent = observedRailAgent(observation, observedStream, room.railAgents);
   const observedProvider = observedStream?.provider;
+  const onOpenObservationFilePath = useCallback(
+    (path: string, line?: number) => {
+      openFilePreview(uiKey, {
+        target: { path },
+        line,
+        returnTo: 'observation'
+      });
+    },
+    [openFilePreview, uiKey]
+  );
 
   const loadEventPage = useCallback(
     (before?: string | null) => {
@@ -1081,7 +1091,11 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
 
   return (
     <FilePreviewContext.Provider
-      value={{ attachments: previewAttachments, onOpenAttachment: onOpenObservationAttachment }}
+      value={{
+        attachments: previewAttachments,
+        onOpenAttachment: onOpenObservationAttachment,
+        onOpenFilePath: onOpenObservationFilePath
+      }}
     >
       <div
         className="scwf-scroll workplace-agent-rail"

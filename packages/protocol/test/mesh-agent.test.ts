@@ -1089,20 +1089,16 @@ test('attachment refs and direct messages carry the structured file reference', 
   expect(message.attachments?.[0]?.path).toBe('/tmp/project/report.md');
 });
 
-test('file previews accept either an attachment id or a session-scoped local path', () => {
+test('file previews accept either an attachment id or a human-selected local path', () => {
   expect(filePreviewTargetSchema.parse({ attachmentId: 'att_01ABC0000000' })).toEqual({
     attachmentId: 'att_01ABC0000000'
   });
   expect(
     filePreviewTargetSchema.parse({
-      path: '/tmp/project/report.md',
-      sessionId: 'ses_PROJECT00000',
-      projectMemberId: 'pmem_MEMBER000000'
+      path: '/tmp/project/report.md'
     })
   ).toEqual({
-    path: '/tmp/project/report.md',
-    sessionId: 'ses_PROJECT00000',
-    projectMemberId: 'pmem_MEMBER000000'
+    path: '/tmp/project/report.md'
   });
   expect(
     filePreviewReadResponseSchema.parse({

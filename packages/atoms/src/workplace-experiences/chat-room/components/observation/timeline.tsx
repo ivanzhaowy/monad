@@ -7,6 +7,7 @@ import { memo } from 'react';
 
 import { codexItemSummary } from '../../../../agent-adapters/codex/observation/observation-message-group.ts';
 import { workplaceExperienceT } from '../../../i18n.ts';
+import { useFilePreviewContext } from '../file-preview-context.tsx';
 import { renderPrivateObservationCard } from './adapters.ts';
 import { ObservationCardShell, ObservationToolCardShell, toolCallSummary } from './card-shell.tsx';
 import {
@@ -219,6 +220,7 @@ function ObservationTimelineCard({
   provider: string;
 }): React.ReactElement {
   const t = workplaceExperienceT();
+  const { onOpenFilePath } = useFilePreviewContext();
   if (entry.kind === 'private') {
     const rendered = renderPrivateObservationCard(entry.card);
     if (rendered) {
@@ -344,6 +346,8 @@ function ObservationTimelineCard({
             <FileReadToolCard
               copyCodeLabel={t('web.copyCode')}
               copyPathLabel={t('web.copyPath')}
+              onOpen={onOpenFilePath ? () => onOpenFilePath(fileRead.path) : undefined}
+              openLabel={t('web.chat.openAttachment', { name: fileRead.path })}
               view={fileRead}
             />
           </ObservationToolCardShell>
@@ -381,6 +385,8 @@ function ObservationTimelineCard({
             <FileReadToolCard
               copyCodeLabel={t('web.copyCode')}
               copyPathLabel={t('web.copyPath')}
+              onOpen={onOpenFilePath ? () => onOpenFilePath(pendingFileRead.path) : undefined}
+              openLabel={t('web.chat.openAttachment', { name: pendingFileRead.path })}
               view={pendingFileRead}
             />
           ) : result ? (

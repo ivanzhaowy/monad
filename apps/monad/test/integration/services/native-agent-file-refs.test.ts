@@ -165,12 +165,9 @@ test('file preview reads a local path contained by the managed workspace roots',
 
   const result = await reader.preview(
     {
-      path: report,
-      sessionId: 'ses_TEST00000000',
-      projectMemberId: 'pmem_TEST0000000'
+      path: report
     },
-    { download: false, inline: false },
-    [workspace]
+    { download: false, inline: false }
   );
 
   expect(result).not.toBeInstanceOf(Response);
@@ -181,24 +178,25 @@ test('file preview reads a local path contained by the managed workspace roots',
   });
 });
 
-test('file preview rejects a local path outside the managed workspace roots', async () => {
-  const workspace = await mkdtemp(join(tmpdir(), 'monad-file-preview-root-'));
+test('human file preview reads a local file outside managed Agent workspace roots', async () => {
   const outside = await mkdtemp(join(tmpdir(), 'monad-file-preview-outside-'));
   const report = join(outside, 'secret.md');
   await writeFile(report, 'secret\n');
   const reader = createNativeAgentAttachmentReader({} as never);
 
-  await expect(
-    reader.preview(
-      {
-        path: report,
-        sessionId: 'ses_TEST00000000',
-        projectMemberId: 'pmem_TEST0000000'
-      },
-      { download: false, inline: false },
-      [workspace]
-    )
-  ).rejects.toThrow(`local file is outside accessible roots: ${report}`);
+  const result = await reader.preview(
+    {
+      path: report
+    },
+    { download: false, inline: false }
+  );
+
+  expect(result).not.toBeInstanceOf(Response);
+  if (result instanceof Response) throw new Error('expected JSON preview');
+  expect({ path: result.resource.path, text: result.text }).toEqual({
+    path: await realpath(report),
+    text: 'secret\n'
+  });
 });
 
 test('file preview accepts a registered Monad attachment id', async () => {
