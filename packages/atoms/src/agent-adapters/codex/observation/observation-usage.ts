@@ -1,6 +1,10 @@
 import type { MeshAgentUsageRecord } from '@monad/protocol';
+import type { CodexAppServerNotification } from '../app-server/protocol.ts';
 
-import { numberValue, recordValue, textValue } from '../../shared/observation/observation-projection.ts';
+import { numberValue } from '../../shared/observation/observation-projection.ts';
+
+type TokenUsageNotification = Extract<CodexAppServerNotification, { method: 'thread/tokenUsage/updated' }>;
+type RateLimitsNotification = Extract<CodexAppServerNotification, { method: 'account/rateLimits/updated' }>;
 
 function tokenUsageRow(id: string, tokens: unknown, contextWindow: unknown): MeshAgentUsageRecord | undefined {
   const totalTokens = numberValue(tokens);
@@ -20,40 +24,37 @@ function resetIso(value: unknown): string | undefined {
   return new Date(timestampMs).toISOString();
 }
 
-function usageRecord(id: string, value: unknown): MeshAgentUsageRecord | undefined {
-  const record = recordValue(value);
-  if (!record) return undefined;
-  const used = numberValue(record.usedPercent, record.utilization, record.used_percent);
-  if (used === undefined) return undefined;
+function usageRecord(
+  id: string,
+  window: RateLimitsNotification['params']['rateLimits']['primary']
+): MeshAgentUsageRecord | undefined {
+  if (!window) return undefined;
   return {
     name: id,
-    current: Math.max(0, Math.min(100, 100 - used)),
+    current: Math.max(0, Math.min(100, 100 - window.usedPercent)),
     max: 100,
-    resetAt: resetIso(record.resetsAt ?? record.resets_at)
+    resetAt: resetIso(window.resetsAt)
   };
 }
 
 export function codexUsageRecordsFromRecord(record: Record<string, unknown>): MeshAgentUsageRecord[] {
-  const method = textValue(record.method);
-  if (method === 'thread/tokenUsage/updated') {
-    const params = recordValue(record.params);
-    const tokenUsage = recordValue(params?.tokenUsage);
-    const last = recordValue(tokenUsage?.last);
-    const total = recordValue(tokenUsage?.total);
-    const contextWindow = tokenUsage?.modelContextWindow;
+  if (record.method === 'thread/tokenUsage/updated') {
+    const notification = record as TokenUsageNotification;
+    const tokenUsage = notification.params.tokenUsage;
+    const contextWindow = tokenUsage.modelContextWindow;
     return [
-      tokenUsageRow('last_turn', last?.totalTokens, contextWindow),
-      tokenUsageRow('thread_total', total?.totalTokens, contextWindow)
+      tokenUsageRow('last_turn', tokenUsage.last.totalTokens, contextWindow),
+      tokenUsageRow('thread_total', tokenUsage.total.totalTokens, contextWindow)
     ].filter((row): row is MeshAgentUsageRecord => !!row);
   }
-  if (method === 'account/rateLimits/updated') {
-    const params = recordValue(record.params);
-    const limits = recordValue(params?.rateLimits ?? params?.rate_limits);
-    return limits
-      ? Object.entries(limits)
-          .map(([id, value]) => usageRecord(id, value))
-          .filter((row): row is MeshAgentUsageRecord => !!row)
-      : [];
+  if (record.method === 'account/rateLimits/updated') {
+    const notification = record as RateLimitsNotification;
+    const limits = notification.params.rateLimits;
+    const prefix = limits.limitName ?? limits.limitId ?? 'codex';
+    return [
+      usageRecord(`${prefix}:primary`, limits.primary),
+      usageRecord(`${prefix}:secondary`, limits.secondary)
+    ].filter((row): row is MeshAgentUsageRecord => !!row);
   }
   return [];
 }

@@ -8,16 +8,18 @@ import {
   sessionMessageDeltaAppendedPayloadSchema,
   sessionRunFailedPayloadSchema,
   toolCalledPayloadSchema,
+  toolCallMessageDataSchema,
   toolProgressPayloadSchema,
+  toolResultMessageDataSchema,
   toolResultPayloadSchema
 } from '@monad/protocol';
+import { z } from 'zod';
 
 import {
   classifyObservationActivity,
   isStreamingObservationFragment,
   observation,
-  recordValue,
-  textValue
+  recordValue
 } from '../shared/observation/observation-projection.ts';
 import { monadToolRuns } from './tool-runs.ts';
 
@@ -64,14 +66,19 @@ interface MonadContextCompactionMessage {
 }
 
 function reasoningFromMessageData(data: unknown): string | undefined {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
-  const reasoning = (data as Record<string, unknown>).reasoning;
-  return typeof reasoning === 'string' && reasoning.trim() ? reasoning : undefined;
+  const parsed = z
+    .object({ reasoning: z.string().min(1) })
+    .passthrough()
+    .safeParse(data);
+  return parsed.success ? parsed.data.reasoning : undefined;
 }
 
-function jsonRecordValue(value: string): Record<string, unknown> | undefined {
+const legacyToolResultTextSchema = z.object({ tool: z.string().min(1) }).passthrough();
+
+function legacyToolNameFromMessageText(value: string): string | undefined {
   try {
-    return recordValue(JSON.parse(value));
+    const parsed = legacyToolResultTextSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data.tool : undefined;
   } catch {
     return undefined;
   }
@@ -102,19 +109,41 @@ function toolMessageFromRecord(record: Record<string, unknown>): MonadToolMessag
   if (event?.type !== 'session.message.created') return undefined;
   const { message } = sessionMessageCreatedPayloadSchema.parse(event.payload);
   if (message.type !== 'tool_call' && message.type !== 'tool_result') return undefined;
-  const data = recordValue(message.data);
-  const textData = jsonRecordValue(message.text);
-  const toolName = nonEmptyString(data?.toolName) ?? nonEmptyString(textData?.tool);
-  const phase = message.type === 'tool_call' ? 'call' : 'result';
+  if (message.type === 'tool_call') {
+    const parsed = toolCallMessageDataSchema.safeParse(message.data);
+    if (!parsed.success) {
+      const toolName = legacyToolNameFromMessageText(message.text);
+      return toolName
+        ? {
+            messageId: message.id,
+            phase: 'call',
+            text: `Tool call ${toolName}`,
+            toolName,
+            createdAt: message.createdAt
+          }
+        : undefined;
+    }
+    return {
+      messageId: message.id,
+      phase: 'call',
+      text: `Tool call ${parsed.data.toolName}`,
+      toolCallId: parsed.data.toolCallId,
+      toolName: parsed.data.toolName,
+      input: parsed.data.input,
+      createdAt: message.createdAt
+    };
+  }
+  const parsed = toolResultMessageDataSchema.safeParse(message.data);
+  if (!parsed.success) return undefined;
+  const toolName = nonEmptyString(parsed.data.toolName) ?? legacyToolNameFromMessageText(message.text);
   return {
     messageId: message.id,
-    phase,
-    text: phase === 'call' ? `Tool call ${toolName ?? 'tool'}` : (nonEmptyString(data?.output) ?? message.text),
-    toolCallId: nonEmptyString(data?.toolCallId),
+    phase: 'result',
+    text: parsed.data.output || message.text,
+    toolCallId: parsed.data.toolCallId,
     ...(toolName ? { toolName } : {}),
-    ...(phase === 'call' && data?.input !== undefined ? { input: data.input } : {}),
-    ...(phase === 'result' ? { output: nonEmptyString(data?.output) ?? message.text } : {}),
-    ...(typeof data?.ok === 'boolean' ? { ok: data.ok } : {}),
+    output: parsed.data.output || message.text,
+    ...(typeof parsed.data.ok === 'boolean' ? { ok: parsed.data.ok } : {}),
     createdAt: message.createdAt
   };
 }
@@ -352,17 +381,19 @@ function reconcileToolObservations(events: MeshAgentObservationEvent[]): MeshAge
 // `tool.called` and `tool.result` are separate envelopes citing the same call; the tool-call id
 // carried in the payload is what pairs them across the live and history planes.
 function monadToolIdentity(event: MeshAgentObservationEvent): string | undefined {
-  if (
-    event.role !== 'tool' ||
-    (event.providerEventType !== 'tool.called' && event.providerEventType !== 'tool.result')
-  ) {
-    return undefined;
-  }
+  if (event.role !== 'tool') return undefined;
   for (const rawEvent of event.provenance.rawEvents) {
-    const payload = recordValue(recordValue(recordValue(recordValue(rawEvent)?.params)?.event)?.payload);
-    const data = recordValue(recordValue(payload?.message)?.data);
-    const toolCallId = textValue(payload?.toolCallId, data?.toolCallId);
-    if (toolCallId) return `tool:${toolCallId}`;
+    const record = recordValue(rawEvent);
+    if (!record) continue;
+    const rawEventEnvelope = eventFromRecord(record);
+    if (rawEventEnvelope?.type === 'tool.called') {
+      return `tool:${toolCalledPayloadSchema.parse(rawEventEnvelope.payload).toolCallId}`;
+    }
+    if (rawEventEnvelope?.type === 'tool.result') {
+      return `tool:${toolResultPayloadSchema.parse(rawEventEnvelope.payload).toolCallId}`;
+    }
+    const message = toolMessageFromRecord(record);
+    if (message?.toolCallId) return `tool:${message.toolCallId}`;
   }
   return undefined;
 }

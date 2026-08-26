@@ -1955,6 +1955,7 @@
   "web.workplace.nativeSessionUnavailableTitle": "Native session history unavailable",
   "web.workplace.nativeSessionUnavailableDescription": "The original session was deleted or archived and cannot be restored.",
   "web.workplace.shell.exitCode": "Exit {code}",
+  "web.workplace.shell.noOutput": "No output",
   "web.workplace.shell.toolCall": "Tool call",
   "web.workplace.noObservationActivity": "No activity yet.",
   "web.workplace.showSessionUsage": "Show session usage",

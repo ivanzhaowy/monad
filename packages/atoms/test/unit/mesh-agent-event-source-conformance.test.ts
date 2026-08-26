@@ -76,70 +76,26 @@ test('projected event source deduplicates provider records with the same stable 
   ]);
 });
 
-test('Codex live and history tool events join only through an explicit stable request identity', () => {
-  const source = createProjectedEventSource({ provider: 'codex', projection: codexObservationProjection });
-  const requestId = 'idem_project_post_20260730';
-  const tool = {
-    type: 'mcpToolCall',
-    server: 'monad',
-    tool: 'project_post',
-    arguments: { requestId, sessionId: 'ses_1', message: 'continue' },
-    result: { content: [{ type: 'text', text: 'accepted' }] }
-  };
-  const startedEvents = source.projectLive({
-    id: 'live',
-    output: JSON.stringify({
-      type: 'item.started',
-      item: { ...tool, id: 'item_1', result: undefined }
-    })
-  }).events;
-  const liveEvents = source.projectLive({
-    id: 'live',
-    output: JSON.stringify({ type: 'item.completed', item: { ...tool, id: 'item_1' } })
-  }).events;
-  const historyEvents = source.projectLive({
-    id: 'history',
-    mode: 'events',
-    output: JSON.stringify({
-      id: 'turn_1',
-      itemsView: 'full',
-      status: 'completed',
-      items: [{ ...tool, id: 'call_dXENXAGZvUoVMT04WRbM1gaH' }]
-    })
-  }).events;
-
-  expect({
-    started: startedEvents.map((event) => ({ type: event.providerEventType, key: event.dedupeKey })),
-    live: liveEvents.map((event) => ({ type: event.providerEventType, key: event.dedupeKey })),
-    history: historyEvents
-      .filter((event) => event.providerEventType?.startsWith('function_call'))
-      .map((event) => ({ type: event.providerEventType, key: event.dedupeKey }))
-  }).toEqual({
-    started: [{ type: 'function_call', key: `codex:request:${requestId}:tool:function_call` }],
-    live: [
-      { type: 'function_call', key: `codex:request:${requestId}:tool:function_call` },
-      { type: 'function_call_output', key: `codex:request:${requestId}:tool:function_call_output` }
-    ],
-    history: [
-      { type: 'function_call', key: `codex:request:${requestId}:tool:function_call` },
-      { type: 'function_call_output', key: `codex:request:${requestId}:tool:function_call_output` }
-    ]
-  });
-});
-
-test('Codex source does not join source-local tool ids without an explicit request identity', () => {
+test('Codex source keeps source-local SDK item ids distinct without inspecting tool arguments', () => {
   const source = createProjectedEventSource({ provider: 'codex', projection: codexObservationProjection });
   const tool = {
     type: 'mcpToolCall',
     server: 'monad',
     tool: 'project_post',
-    arguments: { sessionId: 'ses_1', message: 'continue' }
+    status: 'inProgress',
+    arguments: { requestId: 'application-value', sessionId: 'ses_1', message: 'continue' },
+    appContext: null,
+    pluginId: null,
+    readOnlyHint: null,
+    result: null,
+    error: null,
+    durationMs: null
   };
-  const liveKey = source.projectLive({
+  const liveId = source.projectLive({
     id: 'live',
-    output: JSON.stringify({ type: 'item.started', item: { ...tool, id: 'item_1' } })
-  }).events[0]?.dedupeKey;
-  const historyKey = source
+    output: JSON.stringify({ method: 'item/started', params: { item: { ...tool, id: 'item_1' } } })
+  }).events[0]?.id;
+  const historyId = source
     .projectLive({
       id: 'history',
       mode: 'events',
@@ -147,14 +103,18 @@ test('Codex source does not join source-local tool ids without an explicit reque
         id: 'turn_1',
         itemsView: 'full',
         status: 'completed',
-        items: [{ ...tool, id: 'call_dXENXAGZvUoVMT04WRbM1gaH' }]
+        error: null,
+        startedAt: null,
+        completedAt: null,
+        durationMs: null,
+        items: [{ ...tool, id: 'call_dXENXAGZvUoVMT04WRbM1gaH', status: 'completed' }]
       })
     })
-    .events.find((event) => event.providerEventType === 'function_call')?.dedupeKey;
+    .events.find((event) => event.providerEventType === 'function_call')?.id;
 
-  expect({ liveKey, historyKey, joined: liveKey === historyKey }).toEqual({
-    liveKey: 'codex:dd74b194:tool:function_call',
-    historyKey: 'codex:call_dXENXAGZvUoVMT04WRbM1gaH:mcpToolCall:tool:function_call',
+  expect({ liveId, historyId, joined: liveId === historyId }).toEqual({
+    liveId: 'live:json:item_1:tool-call',
+    historyId: 'history:json:call_dXENXAGZvUoVMT04WRbM1gaH:tool-call',
     joined: false
   });
 });

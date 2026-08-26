@@ -1297,8 +1297,8 @@ test('MeshAgent stream-json events are projected as readable observation items',
       type: 'stream_event',
       event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Streaming text.' } }
     }),
-    JSON.stringify({ type: 'tool_result', id: 'toolu_1', output: 'command output' }),
-    JSON.stringify({ type: 'result', response: 'Done.' })
+    JSON.stringify({ type: 'tool_result', tool_use_id: 'toolu_1', output: 'command output' }),
+    JSON.stringify({ type: 'result', subtype: 'success', result: 'Done.', is_error: false })
   ].join('\n');
 
   const stream = firstMeshAgentStream(

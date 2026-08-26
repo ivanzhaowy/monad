@@ -71,6 +71,14 @@ const hermesSessionUsagePayloadSchema = z
   })
   .catchall(z.unknown());
 
+const hermesSessionCreateResultSchema = z
+  .object({ session_id: z.string().min(1), stored_session_id: z.string().min(1) })
+  .passthrough();
+
+const hermesSessionResumeResultSchema = z
+  .object({ session_id: z.string().min(1), session_key: z.string().min(1) })
+  .passthrough();
+
 function idKeyOf(frame: HermesFrame): string | number | undefined {
   return typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : undefined;
 }
@@ -125,14 +133,14 @@ function responseEvents(frame: HermesFrame, handle?: MeshAgentRuntimeHandle): Me
 
   const result = recordValue(frame.result);
   if (kind === 'sessionStart' || kind === 'sessionResume') {
-    const ephemeralId = result?.session_id;
-    const persistentKey = result?.stored_session_id ?? result?.session_key;
-    if (typeof ephemeralId === 'string' && ephemeralId.length > 0 && handle) {
-      ephemeralSessionIds.set(handle, ephemeralId);
-    }
-    return typeof persistentKey === 'string' && persistentKey.length > 0
-      ? [{ type: 'session_ref', payload: compactObject({ providerSessionRef: persistentKey, responseId: idKey }) }]
-      : [];
+    const parsed =
+      kind === 'sessionStart'
+        ? hermesSessionCreateResultSchema.safeParse(result)
+        : hermesSessionResumeResultSchema.safeParse(result);
+    if (!parsed.success) return [];
+    if (handle) ephemeralSessionIds.set(handle, parsed.data.session_id);
+    const providerSessionRef = kind === 'sessionStart' ? parsed.data.stored_session_id : parsed.data.session_key;
+    return [{ type: 'session_ref', payload: compactObject({ providerSessionRef, responseId: idKey }) }];
   }
   // `prompt.submit`'s ack (`{status:"streaming"}`) and `approval.respond`'s (`{resolved}`) carry no
   // user-facing content themselves — turn text arrives via subsequent `event` frames. Surface the

@@ -37,6 +37,7 @@ test('shared classifier maps provider events to a uniform activity kind', () => 
       event({
         providerEventType: 'thread/status/changed',
         role: 'system',
+        turnEndReason: 'completed',
         provenance: { rawEvents: [{ params: { status: { type: 'idle' } } }] }
       })
     )

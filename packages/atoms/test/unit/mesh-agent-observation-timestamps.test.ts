@@ -5,6 +5,7 @@ import {
   configureMeshAgentObservationAdapterResolver,
   meshAgentStreamItems
 } from '../../src/workplace-experiences/experience/mesh-agent-observation/mesh-agent-observation.ts';
+import { recordedCodexAppServerItemLifecycle } from '../helpers/recorded-codex-app-server.ts';
 
 configureMeshAgentObservationAdapterResolver((provider) =>
   builtinAgentAdapters.find((adapter) => adapter.provider === provider)
@@ -89,44 +90,17 @@ test('structured observation events preserve provider timestamps when present', 
 });
 
 test('Codex app-server item lifecycle uses millisecond timestamps from the provider contract', () => {
-  const output = [
-    JSON.stringify({
-      method: 'item/started',
-      params: {
-        threadId: 'thread_1',
-        turnId: 'turn_1',
-        startedAtMs: 1_783_296_000_456,
-        item: {
-          type: 'commandExecution',
-          id: 'item_1',
-          command: 'bun test'
-        }
-      }
-    }),
-    JSON.stringify({
-      method: 'item/completed',
-      params: {
-        threadId: 'thread_1',
-        turnId: 'turn_1',
-        completedAtMs: 1_783_296_005_789,
-        item: {
-          type: 'commandExecution',
-          id: 'item_1',
-          command: 'bun test',
-          aggregatedOutput: 'pass'
-        }
-      }
-    })
-  ].join('\n');
+  const records = recordedCodexAppServerItemLifecycle('commandExecution', 'item/commandExecution/outputDelta');
+  const output = records.map((record) => JSON.stringify(record)).join('\n');
 
   expect(meshAgentStreamItems({ id: 'mesh_codex0000000', provider: 'codex', output })).toMatchObject([
     {
       providerEventType: 'function_call',
-      createdAt: '2026-07-06T00:00:00.456Z'
+      createdAt: '2026-08-11T04:06:24.750Z'
     },
     {
       providerEventType: 'function_call_output',
-      createdAt: '2026-07-06T00:00:05.789Z'
+      createdAt: '2026-08-11T04:06:27.601Z'
     }
   ]);
 });

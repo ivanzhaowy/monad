@@ -38,13 +38,6 @@ const TOOL_RESULT_EVENT_TYPES = new Set([
   'item/toolcalloutput'
 ]);
 
-function threadStatusIsIdle(raw: unknown): boolean {
-  const record = recordValue(raw);
-  const params = recordValue(record?.params);
-  const status = recordValue(params?.status);
-  return textValue(status?.type, params?.type, params?.status) === 'idle';
-}
-
 /** Shared classifier for adapters whose projected events follow the common conventions: a terminal
  *  `providerEventType` (result / turn completed / error / a thread going idle), thinking events tagged
  *  with a reasoning/thinking/plan type, and `role` carrying tool/user/system/agent. Adapters with an
@@ -57,7 +50,7 @@ export function classifyObservationActivity(
   const type = event.providerEventType?.toLowerCase() ?? '';
   if (type && TERMINAL_EVENT_TYPES.has(type)) return 'turn-end';
   if (event.providerEventType === 'thread/status/changed')
-    return threadStatusIsIdle(event.provenance.rawEvents[0]) ? 'turn-end' : 'status';
+    return event.turnEndReason === 'completed' ? 'turn-end' : 'status';
   if (event.role === 'tool') {
     return type && TOOL_RESULT_EVENT_TYPES.has(type) ? 'tool-result' : 'tool-call';
   }
@@ -371,83 +364,6 @@ export function permissionDenialEvents(
       tool: { name: label, input, status: 'failed' },
       raw: denial
     });
-  });
-}
-
-export function contentEvents(args: {
-  id: string;
-  content: unknown;
-  recordIndex: number;
-  source: ObservationSource;
-  providerEventType?: string;
-  createdAt?: string;
-  raw: unknown;
-  baseSource?: string;
-  textRole?: Extract<ObservationRole, 'agent' | 'user'>;
-}): MeshAgentObservationEvent[] {
-  const textRole = args.textRole ?? 'agent';
-  if (typeof args.content === 'string') {
-    return observation({
-      id: `${args.id}:json:${args.recordIndex}:${args.baseSource ?? 'message'}`,
-      role: textRole,
-      text: args.content,
-      source: args.source,
-      providerEventType: args.providerEventType,
-      createdAt: args.createdAt,
-      raw: args.raw
-    });
-  }
-  if (!Array.isArray(args.content)) return [];
-  return args.content.flatMap((part, partIndex) => {
-    if (!part || typeof part !== 'object' || Array.isArray(part)) return [];
-    const item = part as Record<string, unknown>;
-    const text = textValue(item.text, item.content);
-    if (item.type === 'text' && text) {
-      return observation({
-        id: `${args.id}:json:${args.recordIndex}:${args.baseSource ?? 'message'}:${partIndex}`,
-        role: textRole,
-        text,
-        source: args.source,
-        providerEventType: args.providerEventType,
-        createdAt: args.createdAt,
-        raw: args.raw
-      });
-    }
-    if (item.type === 'tool_use') {
-      const tool = textValue(item.name, item.tool) ?? 'tool';
-      const input = item.input ?? item.args ?? item.arguments;
-      const inputText = input === undefined ? '' : ` ${typeof input === 'string' ? input : JSON.stringify(input)}`;
-      return observation({
-        id: `${args.id}:json:${args.recordIndex}:tool:${partIndex}`,
-        role: 'tool',
-        text: `Tool call ${tool}${inputText}`,
-        source: args.source,
-        providerEventType: args.providerEventType,
-        createdAt: args.createdAt,
-        tool: {
-          name: tool,
-          ...(textValue(item.id) ? { callId: textValue(item.id) } : {}),
-          ...(input === undefined ? {} : { input })
-        },
-        raw: args.raw
-      });
-    }
-    if (item.type === 'tool_result') {
-      return observation({
-        id: `${args.id}:json:${args.recordIndex}:tool-result:${partIndex}`,
-        role: 'tool',
-        text: rawTextValue(item.content, item.output, item.result) ?? JSON.stringify(item.content ?? item),
-        source: args.source,
-        providerEventType: args.providerEventType,
-        createdAt: args.createdAt,
-        tool: {
-          ...(textValue(item.tool_use_id) ? { callId: textValue(item.tool_use_id) } : {}),
-          status: item.is_error === true ? 'failed' : 'completed'
-        },
-        raw: args.raw
-      });
-    }
-    return [];
   });
 }
 

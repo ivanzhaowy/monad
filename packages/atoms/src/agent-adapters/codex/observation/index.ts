@@ -9,8 +9,6 @@ import { contentHash } from '@monad/sdk-atom/agent-observation';
 import {
   classifyObservationActivity,
   isStreamingObservationFragment,
-  jsonRecordValue,
-  numberValue,
   recordValue,
   textValue,
   toolCategoryByName
@@ -40,8 +38,13 @@ export function isCodexObservationNotification(
 }
 
 function codexHistoryItemId(record: Record<string, unknown>): string | undefined {
+  const method = textValue(record.method);
   const params = recordValue(record.params);
-  return textValue(params?.itemId, recordValue(params?.item)?.id);
+  if (method === 'item/started' || method === 'item/completed') {
+    return textValue(recordValue(params?.item)?.id);
+  }
+  if (method?.startsWith('item/')) return textValue(params?.itemId);
+  return undefined;
 }
 
 function codexCompletedHistoryItemIds(entries: MeshAgentObservationJsonRecordEntry[]): Set<string> {
@@ -75,8 +78,14 @@ function codexHistoryEntries(entries: MeshAgentObservationJsonRecordEntry[]): Me
 
 function codexObservationIdentity(event: MeshAgentObservationEvent): string | undefined {
   const raw = recordValue(event.provenance.rawEvents[0]);
+  const method = textValue(raw?.method);
   const params = recordValue(raw?.params);
-  return textValue(params?.turnId, recordValue(params?.turn)?.id);
+  if (method === 'turn/started' || method === 'turn/completed') return textValue(recordValue(params?.turn)?.id);
+  if (method?.startsWith('item/') || method === 'turn/plan/updated' || method === 'turn/diff/updated') {
+    return textValue(params?.turnId);
+  }
+  if (raw?.itemsView && raw.status) return textValue(raw.id);
+  return undefined;
 }
 
 function codexObservationCheckpoint(event: MeshAgentObservationEvent): string | undefined {
@@ -84,34 +93,22 @@ function codexObservationCheckpoint(event: MeshAgentObservationEvent): string | 
   return textValue(raw?.method) === 'turn/completed' ? codexObservationIdentity(event) : undefined;
 }
 
-// A tool call and its result arrive as separate records, so the only identity that pairs them is the
-// request id Codex echoes inside the tool arguments.
-function codexRequestIdentity(event: MeshAgentObservationEvent): string | undefined {
-  if (event.role !== 'tool') return undefined;
-  for (const rawEvent of event.provenance.rawEvents) {
-    const raw = recordValue(rawEvent);
-    const params = recordValue(raw?.params);
-    const item = recordValue(params?.item) ?? recordValue(raw?.item) ?? params ?? raw;
-    const input = jsonRecordValue(item?.arguments ?? item?.input ?? item?.args);
-    const requestId = input?.requestId ?? input?.request_id ?? input?.idempotencyKey ?? input?.idempotency_key;
-    const identity = textValue(requestId) ?? numberValue(requestId)?.toString();
-    if (identity) return `request:${identity}`;
-  }
-  return undefined;
-}
-
 function codexObservationDedupeIdentity(event: MeshAgentObservationEvent): string | undefined {
   if (event.providerEventType !== 'item/agentMessage' && event.providerEventType !== 'item/userMessage') {
-    return codexRequestIdentity(event);
+    return undefined;
   }
   for (const rawEvent of event.provenance.rawEvents) {
     const raw = recordValue(rawEvent);
     const params = recordValue(raw?.params);
-    const turnId = textValue(
-      params?.turnId,
-      recordValue(params?.turn)?.id,
-      raw?.itemsView && raw?.status ? raw.id : undefined
-    );
+    const method = textValue(raw?.method);
+    const turnId =
+      method === 'turn/started' || method === 'turn/completed'
+        ? textValue(recordValue(params?.turn)?.id)
+        : method?.startsWith('item/')
+          ? textValue(params?.turnId)
+          : raw?.itemsView && raw.status
+            ? textValue(raw.id)
+            : undefined;
     if (turnId) return `turn:${turnId}:message:${event.role}:${contentHash(event.text)}`;
   }
   return undefined;

@@ -1,13 +1,40 @@
 import type { MeshAgentObservationEvent, MeshAgentObservationTool } from '@monad/protocol';
+import type { CodexAppServerThreadItem } from '../app-server/protocol.ts';
 
 import {
   compactJson,
-  numberValue,
   observation,
   rawTextValue,
-  recordValue,
-  textValue
+  recordValue
 } from '../../shared/observation/observation-projection.ts';
+
+type CodexToolThreadItem = Extract<
+  CodexAppServerThreadItem,
+  {
+    type:
+      | 'collabAgentToolCall'
+      | 'commandExecution'
+      | 'dynamicToolCall'
+      | 'fileChange'
+      | 'imageGeneration'
+      | 'imageView'
+      | 'mcpToolCall'
+      | 'sleep'
+      | 'webSearch';
+  }
+>;
+
+const CODEX_TOOL_ITEM_TYPES = new Set<CodexToolThreadItem['type']>([
+  'collabAgentToolCall',
+  'commandExecution',
+  'dynamicToolCall',
+  'fileChange',
+  'imageGeneration',
+  'imageView',
+  'mcpToolCall',
+  'sleep',
+  'webSearch'
+]);
 
 export function codexAppServerItemRecord(p: Record<string, unknown>): Record<string, unknown> | undefined {
   const item = p.item;
@@ -15,100 +42,113 @@ export function codexAppServerItemRecord(p: Record<string, unknown>): Record<str
   return p;
 }
 
-function codexSemanticToolName(item: Record<string, unknown>): string | undefined {
-  const action = recordValue(item.action);
-  const input = recordValue(item.input);
-  const value = textValue(action?.name, input?.name, action?.type, input?.type);
-  if (!value || value.toLowerCase() === 'tool') return undefined;
-  return value
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((part) => `${part[0]?.toUpperCase() ?? ''}${part.slice(1)}`)
-    .join(' ');
+function codexAppServerToolName(item: CodexToolThreadItem): string {
+  switch (item.type) {
+    case 'mcpToolCall':
+    case 'dynamicToolCall':
+      return item.tool;
+    case 'collabAgentToolCall':
+      return item.tool;
+    case 'fileChange':
+      return 'File change';
+    case 'webSearch':
+      return 'Search';
+    case 'imageView':
+      return 'Image view';
+    case 'imageGeneration':
+      return 'Image generation';
+    case 'sleep':
+      return 'Sleep';
+    case 'commandExecution':
+      return 'commandExecution';
+  }
 }
 
-function codexAppServerToolName(item: Record<string, unknown>, fallback = 'tool'): string {
-  const explicitName = textValue(item.name, item.tool, item.toolName);
-  if (explicitName && explicitName.toLowerCase() !== 'tool') return explicitName;
-  const semanticName = codexSemanticToolName(item);
-  if (semanticName) return semanticName;
-  const itemType = textValue(item.kind, item.type);
-  if (itemType?.toLowerCase() === 'filechange') return 'File change';
-  if (itemType && ['websearch', 'web_search', 'web_search_call'].includes(itemType.toLowerCase())) return 'Search';
-  return explicitName ?? itemType ?? fallback;
+export function isCodexAppServerToolLikeItem(item: Record<string, unknown>): item is CodexToolThreadItem {
+  return typeof item.type === 'string' && CODEX_TOOL_ITEM_TYPES.has(item.type as CodexToolThreadItem['type']);
 }
 
-function isCodexAppServerWebSearchItem(item: Record<string, unknown>): boolean {
-  const type = textValue(item.type, item.kind, item.itemType)?.toLowerCase();
-  const actionType = textValue(recordValue(item.action)?.type, recordValue(item.input)?.type)?.toLowerCase();
-  return type === 'websearch' || type === 'web_search' || type === 'web_search_call' || actionType === 'search';
+type CodexCommandExecutionItem = Extract<CodexAppServerThreadItem, { type: 'commandExecution' }>;
+
+function codexCommandExecutionActions(
+  item: CodexToolThreadItem
+): Array<CodexCommandExecutionItem['commandActions'][number]['command']> | undefined {
+  if (item.type !== 'commandExecution' || !Array.isArray(item.commandActions)) return undefined;
+  const commands = item.commandActions.map((action) => recordValue(action)?.command);
+  return commands.every((command): command is string => typeof command === 'string') ? commands : undefined;
 }
 
-export function isCodexAppServerToolLikeItem(item: Record<string, unknown>): boolean {
-  const type = textValue(item.type, item.kind, item.itemType);
-  if (!type) return Boolean(item.command || item.name || item.tool || item.toolName || item.arguments || item.input);
-  const normalizedType = type.toLowerCase();
-  if (type === 'message' || type === 'agent_message' || type === 'reasoning') return false;
-  return (
-    normalizedType.includes('command') ||
-    normalizedType.includes('exec') ||
-    normalizedType.includes('tool') ||
-    normalizedType.includes('mcp') ||
-    normalizedType.includes('file') ||
-    normalizedType.includes('function') ||
-    normalizedType.includes('image') ||
-    normalizedType.includes('websearch') ||
-    normalizedType.includes('web_search')
-  );
+function codexCommandExecutionOutput(
+  item: CodexToolThreadItem
+): CodexCommandExecutionItem['aggregatedOutput'] | undefined {
+  if (item.type !== 'commandExecution') return undefined;
+  const output = item.aggregatedOutput;
+  if (typeof output !== 'string' && output !== null) return undefined;
+  return output;
 }
 
-export function codexAppServerToolInput(item: Record<string, unknown>): unknown {
-  return (
-    item.arguments ??
-    item.input ??
-    item.args ??
-    item.action ??
-    item.command ??
-    item.path ??
-    item.query ??
-    item.revisedPrompt
-  );
+function codexCommandExecutionAction(item: CodexToolThreadItem): string | undefined {
+  const commands =
+    codexCommandExecutionActions(item)
+      ?.map((command) => command.trim())
+      .filter(Boolean) ?? [];
+  return commands.length > 0 ? commands.join('\n') : undefined;
+}
+
+export function codexAppServerToolInput(record: Record<string, unknown>): unknown {
+  if (!isCodexAppServerToolLikeItem(record)) return undefined;
+  const item = record;
+  switch (item.type) {
+    case 'commandExecution':
+      return codexCommandExecutionAction(item) ?? item.command;
+    case 'fileChange':
+      return item.changes;
+    case 'mcpToolCall':
+    case 'dynamicToolCall':
+      return item.arguments;
+    case 'collabAgentToolCall':
+      return { prompt: item.prompt, model: item.model, receiverThreadIds: item.receiverThreadIds };
+    case 'webSearch':
+      return item.action ?? item.query;
+    case 'imageView':
+      return item.path;
+    case 'imageGeneration':
+      return item.revisedPrompt;
+    case 'sleep':
+      return { durationMs: item.durationMs };
+  }
 }
 
 export function hasCodexAppServerToolInput(item: Record<string, unknown>): boolean {
-  return (
-    item.arguments !== undefined ||
-    item.input !== undefined ||
-    item.args !== undefined ||
-    item.action !== undefined ||
-    item.command !== undefined ||
-    item.path !== undefined ||
-    item.query !== undefined ||
-    item.revisedPrompt !== undefined
-  );
+  return isCodexAppServerToolLikeItem(item) && codexAppServerToolInput(item) !== undefined;
 }
 
-export function hasCodexAppServerToolOutput(item: Record<string, unknown>): boolean {
-  return (
-    isCodexAppServerWebSearchItem(item) ||
-    item.changes !== undefined ||
-    item.output !== undefined ||
-    item.result !== undefined ||
-    item.results !== undefined ||
-    item.content !== undefined ||
-    item.aggregatedOutput !== undefined ||
-    item.aggregated_output !== undefined ||
-    item.error !== undefined
-  );
+export function hasCodexAppServerToolOutput(record: Record<string, unknown>): boolean {
+  if (!isCodexAppServerToolLikeItem(record)) return false;
+  const item = record;
+  switch (item.type) {
+    case 'commandExecution':
+    case 'fileChange':
+    case 'imageGeneration':
+    case 'imageView':
+    case 'webSearch':
+      return true;
+    case 'mcpToolCall':
+      return (item.result !== null && item.result !== undefined) || (item.error !== null && item.error !== undefined);
+    case 'dynamicToolCall':
+      return (
+        (item.contentItems !== null && item.contentItems !== undefined) ||
+        (item.success !== null && item.success !== undefined)
+      );
+    case 'collabAgentToolCall':
+      return item.status !== 'inProgress';
+    case 'sleep':
+      return false;
+  }
 }
 
 export function isCodexAppServerImageViewItem(item: Record<string, unknown>): boolean {
-  return (
-    textValue(item.type, item.kind, item.itemType)
-      ?.replace(/[-_\s]/g, '')
-      .toLowerCase() === 'imageview'
-  );
+  return isCodexAppServerToolLikeItem(item) && item.type === 'imageView';
 }
 
 function codexMcpContentText(value: unknown): string | undefined {
@@ -122,35 +162,47 @@ function codexMcpContentText(value: unknown): string | undefined {
   return parts.length > 0 ? parts.join('\n') : undefined;
 }
 
-export function codexItemToolFields(item: Record<string, unknown>): MeshAgentObservationTool {
-  const rawStatus = textValue(item.status);
-  const status = rawStatus?.replace(/[-_\s]/g, '').toLowerCase() === 'inprogress' ? 'running' : rawStatus;
-  const result = recordValue(item.result);
-  const callId = textValue(item.id, item.callId, item.call_id);
-  const cwd = textValue(item.cwd);
-  const exitCode = numberValue(item.exitCode, item.exit_code);
-  const durationMs = numberValue(item.durationMs, item.duration_ms, result?.durationMs, result?.duration_ms);
+export function codexItemToolFields(record: Record<string, unknown>): MeshAgentObservationTool {
+  if (!isCodexAppServerToolLikeItem(record)) return {};
+  const item = record;
+  const rawStatus = 'status' in item ? item.status : undefined;
+  const status = rawStatus === 'inProgress' ? 'running' : rawStatus;
+  const cwd = item.type === 'commandExecution' ? item.cwd : undefined;
+  const exitCode = item.type === 'commandExecution' ? item.exitCode : undefined;
+  const durationMs = 'durationMs' in item ? item.durationMs : undefined;
   return {
     name: codexAppServerToolName(item),
-    ...(callId ? { callId } : {}),
+    callId: item.id,
     ...(cwd ? { cwd } : {}),
     ...(status ? { status } : {}),
-    ...(exitCode === undefined ? {} : { exitCode }),
-    ...(durationMs === undefined ? {} : { durationMs })
+    ...(exitCode == null ? {} : { exitCode }),
+    ...(durationMs == null ? {} : { durationMs })
   };
 }
 
-export function codexAppServerToolOutput(item: Record<string, unknown>): unknown {
-  return (
-    (textValue(item.type)?.toLowerCase() === 'imagegeneration'
-      ? textValue(item.savedPath, item.saved_path)
-      : undefined) ??
-    item.aggregatedOutput ??
-    item.aggregated_output ??
-    item.output ??
-    item.result ??
-    item.results
-  );
+export function codexAppServerToolOutput(record: Record<string, unknown>): unknown {
+  if (!isCodexAppServerToolLikeItem(record)) return undefined;
+  const item = record;
+  switch (item.type) {
+    case 'commandExecution':
+      return codexCommandExecutionOutput(item);
+    case 'fileChange':
+      return item.changes;
+    case 'mcpToolCall':
+      return item.result ?? item.error;
+    case 'dynamicToolCall':
+      return item.contentItems;
+    case 'collabAgentToolCall':
+      return item.agentsStates;
+    case 'webSearch':
+      return item.results;
+    case 'imageView':
+      return item.path;
+    case 'imageGeneration':
+      return item.savedPath ?? item.result ?? item.failure;
+    case 'sleep':
+      return undefined;
+  }
 }
 
 export function codexAppServerToolCallObservation(args: {
@@ -161,7 +213,8 @@ export function codexAppServerToolCallObservation(args: {
   item: Record<string, unknown>;
   createdAt?: string;
 }): MeshAgentObservationEvent[] {
-  const recordKey = textValue(args.item.id) ?? String(args.recordIndex);
+  if (!isCodexAppServerToolLikeItem(args.item)) return [];
+  const recordKey = args.item.id || String(args.recordIndex);
   const tool = codexAppServerToolName(args.item);
   const input = codexAppServerToolInput(args.item);
   const inputText = compactJson(input);
@@ -186,43 +239,15 @@ export function codexAppServerToolResultObservation(args: {
   item: Record<string, unknown>;
   createdAt?: string;
 }): MeshAgentObservationEvent[] {
-  const recordKey = textValue(args.item.id) ?? String(args.recordIndex);
-  const imageResult =
-    textValue(args.item.type)?.toLowerCase() === 'imagegeneration'
-      ? textValue(args.item.savedPath, args.item.saved_path)
-      : undefined;
+  if (!isCodexAppServerToolLikeItem(args.item)) return [];
+  const recordKey = args.item.id || String(args.recordIndex);
+  const structuredOutput = codexAppServerToolOutput(args.item);
   const output =
-    imageResult ??
-    rawTextValue(
-      args.item.output,
-      args.item.result,
-      args.item.results,
-      args.item.content,
-      args.item.message,
-      args.item.error,
-      args.item.aggregatedOutput,
-      args.item.aggregated_output
-    ) ??
-    codexMcpContentText(
-      args.item.result ??
-        args.item.results ??
-        args.item.output ??
-        args.item.content ??
-        args.item.aggregatedOutput ??
-        args.item.aggregated_output
-    ) ??
-    compactJson(
-      args.item.output ??
-        args.item.result ??
-        args.item.results ??
-        args.item.content ??
-        args.item.aggregatedOutput ??
-        args.item.aggregated_output ??
-        (isCodexAppServerWebSearchItem(args.item) ? { status: textValue(args.item.status) ?? 'completed' } : args.item)
-    );
+    (structuredOutput === null ? 'No output' : rawTextValue(structuredOutput)) ??
+    (args.item.type === 'mcpToolCall' ? codexMcpContentText(args.item.result) : undefined) ??
+    compactJson(structuredOutput);
   // The rendered `text` above is already flattened for display; the tool payload keeps the item's
   // structured value so a consumer can render it richly.
-  const structuredOutput = codexAppServerToolOutput(args.item);
   const toolFields = codexItemToolFields(args.item);
   return observation({
     id: `${args.id}:json:${recordKey}${args.itemIndex === undefined ? '' : `:${args.itemIndex}`}:tool-result`,

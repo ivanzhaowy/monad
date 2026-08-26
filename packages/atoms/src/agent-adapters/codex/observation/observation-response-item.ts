@@ -1,5 +1,6 @@
 import type { MeshAgentObservationEvent } from '@monad/protocol';
 import type { ObservationSource } from '../../shared/observation/observation-projection.ts';
+import type { CodexAppServerResponseItem } from '../app-server/protocol.ts';
 
 import {
   observation,
@@ -7,28 +8,56 @@ import {
   textValue,
   thinkingObservation
 } from '../../shared/observation/observation-projection.ts';
-import { codexItemSummaries, codexItemText } from './observation-message-group.ts';
 
-export type CodexObservationResponseItem = Record<string, unknown> & { type: string };
+export type CodexObservationResponseItem = CodexAppServerResponseItem;
+
+const CODEX_RESPONSE_ITEM_TYPES = new Set<CodexObservationResponseItem['type']>([
+  'message',
+  'agent_message',
+  'reasoning',
+  'local_shell_call',
+  'function_call',
+  'tool_search_call',
+  'function_call_output',
+  'custom_tool_call',
+  'custom_tool_call_output',
+  'tool_search_output',
+  'web_search_call',
+  'image_generation_call',
+  'compaction',
+  'compaction_trigger',
+  'context_compaction',
+  'other'
+]);
 
 export function isCodexObservationResponseItem(item: unknown): item is CodexObservationResponseItem {
-  return (
-    !!item && typeof item === 'object' && !Array.isArray(item) && typeof (item as { type?: unknown }).type === 'string'
-  );
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const record = item as Record<string, unknown>;
+  if (
+    typeof record.type !== 'string' ||
+    !CODEX_RESPONSE_ITEM_TYPES.has(record.type as CodexObservationResponseItem['type'])
+  ) {
+    return false;
+  }
+  if (record.type === 'message' || record.type === 'agent_message') return Array.isArray(record.content);
+  if (record.type === 'reasoning') return Array.isArray(record.summary) && Object.hasOwn(record, 'encrypted_content');
+  return true;
 }
 
 function codexReasoningItemEvents(args: {
   id: string;
-  item: Record<string, unknown>;
+  item: Extract<CodexObservationResponseItem, { type: 'reasoning' }>;
   source: ObservationSource;
   providerEventType: string;
   createdAt?: string;
   raw: unknown;
 }): MeshAgentObservationEvent[] {
+  const summary = args.item.summary.map((part) => part.text).join('\n\n');
+  const text = args.item.content?.map((part) => part.text).join('\n\n') || summary;
   return thinkingObservation({
     id: args.id,
-    text: codexItemText(args.item),
-    summary: codexItemSummaries(args.item).join('\n\n') || undefined,
+    text,
+    summary: summary || undefined,
     source: args.source,
     providerEventType: args.providerEventType,
     createdAt: args.createdAt,
@@ -38,81 +67,22 @@ function codexReasoningItemEvents(args: {
 
 function codexResponseMessageContentEvents(args: {
   id: string;
-  content: unknown;
+  content: Extract<CodexObservationResponseItem, { type: 'message' }>['content'];
   recordIndex: number;
   source: ObservationSource;
   providerEventType: string;
   createdAt?: string;
   raw: unknown;
 }): MeshAgentObservationEvent[] {
-  if (typeof args.content === 'string') {
-    return observation({
-      id: `${args.id}:json:${args.recordIndex}:message`,
-      role: 'agent',
-      text: args.content,
-      source: args.source,
-      providerEventType: args.providerEventType,
-      createdAt: args.createdAt,
-      raw: args.raw
-    });
-  }
-  if (!Array.isArray(args.content)) return [];
   return args.content.flatMap((part, partIndex) => {
-    if (!part || typeof part !== 'object' || Array.isArray(part)) return [];
-    const item = part as Record<string, unknown>;
-    if (item.type === 'text' || item.type === 'output_text') {
+    if (part.type === 'output_text') {
       return observation({
         id: `${args.id}:json:${args.recordIndex}:message:${partIndex}`,
         role: 'agent',
-        text: textValue(item.text, item.content),
+        text: part.text,
         source: args.source,
         providerEventType: args.providerEventType,
         createdAt: args.createdAt,
-        raw: args.raw
-      });
-    }
-    if (item.type === 'reasoning' || item.type === 'thinking') {
-      return codexReasoningItemEvents({
-        id: `${args.id}:json:${args.recordIndex}:thinking:${partIndex}`,
-        item,
-        source: args.source,
-        providerEventType: String(item.type),
-        createdAt: args.createdAt,
-        raw: args.raw
-      });
-    }
-    if (item.type === 'tool_use') {
-      const tool = textValue(item.name, item.tool) ?? 'tool';
-      const input = item.input ?? item.args ?? item.arguments;
-      const inputText = input === undefined ? '' : ` ${typeof input === 'string' ? input : JSON.stringify(input)}`;
-      return observation({
-        id: `${args.id}:json:${args.recordIndex}:tool:${partIndex}`,
-        role: 'tool',
-        text: `Tool call ${tool}${inputText}`,
-        source: args.source,
-        providerEventType: args.providerEventType,
-        createdAt: args.createdAt,
-        tool: {
-          name: tool,
-          ...(textValue(item.id) ? { callId: textValue(item.id) } : {}),
-          ...(input === undefined ? {} : { input })
-        },
-        raw: args.raw
-      });
-    }
-    if (item.type === 'tool_result') {
-      return observation({
-        id: `${args.id}:json:${args.recordIndex}:tool-result:${partIndex}`,
-        role: 'tool',
-        text: rawTextValue(item.content, item.output, item.result) ?? JSON.stringify(item.content ?? item),
-        source: args.source,
-        providerEventType: args.providerEventType,
-        createdAt: args.createdAt,
-        tool: {
-          ...(textValue(item.tool_use_id) ? { callId: textValue(item.tool_use_id) } : {}),
-          output: item.content ?? item.output ?? item.result,
-          status: item.is_error === true ? 'failed' : 'completed'
-        },
         raw: args.raw
       });
     }
@@ -129,17 +99,21 @@ export function codexResponseItem(
   createdAt?: string
 ): MeshAgentObservationEvent[] {
   if (item.type === 'agent_message') {
+    const text = item.content
+      .filter((part) => part.type === 'input_text')
+      .map((part) => part.text)
+      .join('');
     return observation({
       id: `${id}:json:${recordIndex}:agent-message`,
       role: 'agent',
-      text: textValue(item.text),
+      text,
       source,
       providerEventType: String(item.type),
       createdAt,
       raw
     });
   }
-  if (item.type === 'reasoning' || item.type === 'thinking') {
+  if (item.type === 'reasoning') {
     return codexReasoningItemEvents({
       id: `${id}:json:${recordIndex}:thinking`,
       item,
@@ -161,7 +135,7 @@ export function codexResponseItem(
     });
   }
   if (item.type === 'function_call' || item.type === 'custom_tool_call') {
-    const tool = textValue(item.name) ?? 'tool';
+    const tool = item.name;
     const input = item.type === 'custom_tool_call' ? item.input : item.arguments;
     const args = typeof input === 'string' ? input : JSON.stringify(input ?? {});
     return observation({
@@ -173,9 +147,7 @@ export function codexResponseItem(
       createdAt,
       tool: {
         name: tool,
-        ...(textValue(item.call_id, item.callId, item.id)
-          ? { callId: textValue(item.call_id, item.callId, item.id) }
-          : {}),
+        callId: item.call_id,
         ...(input === undefined ? {} : { input })
       },
       raw
@@ -190,9 +162,7 @@ export function codexResponseItem(
       providerEventType: String(item.type),
       createdAt,
       tool: {
-        ...(textValue(item.call_id, item.callId, item.id)
-          ? { callId: textValue(item.call_id, item.callId, item.id) }
-          : {}),
+        callId: item.call_id,
         output: item.output,
         status: 'completed'
       },
@@ -209,8 +179,8 @@ export function codexResponseItem(
       createdAt,
       tool: {
         name: 'Search',
-        ...(textValue(item.id) ? { callId: textValue(item.id) } : {}),
-        ...(textValue(item.status) ? { status: textValue(item.status) } : {})
+        ...(item.id ? { callId: item.id } : {}),
+        ...(item.status ? { status: item.status } : {})
       },
       raw
     });

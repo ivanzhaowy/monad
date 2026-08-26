@@ -263,8 +263,7 @@ test('projects an actual Codex completed Monad MCP record through the semantic t
   const output = {
     content: [{ type: 'text', text: 'Posted to the project.' }],
     structuredContent: { messageId: 'message_1', accepted: true },
-    error: null,
-    durationMs: 232
+    _meta: null
   };
   const raw = {
     method: 'item/completed',
@@ -276,7 +275,12 @@ test('projects an actual Codex completed Monad MCP record through the semantic t
         tool: 'project_post',
         status: 'completed',
         arguments: input,
-        result: output
+        appContext: null,
+        pluginId: null,
+        readOnlyHint: null,
+        result: output,
+        error: null,
+        durationMs: 232
       }
     }
   };
@@ -412,10 +416,7 @@ test('projects Monad agent-facing MCP events through the semantic timeline', () 
 test('renders an actual completed Codex MCP error as an error without a contradictory completed status', () => {
   const input = { text: 'Post this update.' };
   const output = {
-    content: [{ type: 'text', text: 'Permission denied.' }],
-    structuredContent: null,
-    error: { message: 'Permission denied.' },
-    durationMs: 41
+    message: 'Permission denied.'
   };
   const raw = {
     method: 'item/completed',
@@ -425,9 +426,14 @@ test('renders an actual completed Codex MCP error as an error without a contradi
         id: 'call_error',
         server: 'monad',
         tool: 'project_post',
-        status: 'completed',
+        status: 'failed',
         arguments: input,
-        result: output
+        appContext: null,
+        pluginId: null,
+        readOnlyHint: null,
+        result: null,
+        error: output,
+        durationMs: 41
       }
     }
   };
@@ -447,7 +453,7 @@ test('renders an actual completed Codex MCP error as an error without a contradi
   }).toEqual({
     view: {
       toolName: 'project_post',
-      status: 'completed',
+      status: 'failed',
       durationMs: 41,
       input,
       output,
@@ -459,7 +465,7 @@ test('renders an actual completed Codex MCP error as an error without a contradi
     },
     timeline: {
       completed: false,
-      text: 'Posted to project Error 41ms Message Permission denied. Post this update.',
+      text: 'Posted to project Failed 41ms Message Permission denied. Post this update.',
       visualRole: 'error'
     }
   });

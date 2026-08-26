@@ -621,7 +621,7 @@ test('MeshAgent activity phase reads the running tool output, not a flat tooling
           input: { agent: 'pmem_codex' },
           output: [
             '{"method":"turn/started","params":{}}',
-            '{"method":"item/started","params":{"item":{"id":"call_1","type":"function_call","name":"exec_command"}}}'
+            '{"method":"item/started","params":{"item":{"id":"call_1","type":"commandExecution","command":"pwd","cwd":"/workspace","status":"inProgress","commandActions":[],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}'
           ].join('\n'),
           status: 'running',
           seq: '3'
@@ -730,7 +730,7 @@ test('MeshAgent activity phase treats provider tool calls as tooling', () => {
           input: { agent: 'pmem_codex_active' },
           output: [
             '{"method":"turn/started","params":{}}',
-            '{"method":"item/started","params":{"item":{"id":"call_1","type":"function_call","name":"exec_command"}}}'
+            '{"method":"item/started","params":{"item":{"id":"call_1","type":"commandExecution","command":"pwd","cwd":"/workspace","status":"inProgress","commandActions":[],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}'
           ].join('\n'),
           status: 'running',
           seq: '5'

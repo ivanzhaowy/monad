@@ -3,6 +3,7 @@ import type {
   SDKCompactBoundaryMessage,
   SDKMessage,
   SDKPartialAssistantMessage,
+  SDKRateLimitEvent,
   SDKResultMessage,
   SDKSystemMessage,
   SDKUserMessage
@@ -34,14 +35,38 @@ import {
 import { reconcileClaudeStreamEvents } from './observation-stream.ts';
 import { claudeCodeToolRuns } from './tool-runs.ts';
 
-export type ClaudeObservationMessage = Partial<SDKMessage> & Record<string, unknown> & { type: string };
-type ClaudeTranscriptMessage = Partial<SDKAssistantMessage | SDKUserMessage> &
-  Record<string, unknown> & { type: 'assistant' | 'user' };
-type ClaudeResultMessage = Partial<SDKResultMessage> & Record<string, unknown> & { type: 'result' };
-type ClaudeStreamEventMessage = Partial<SDKPartialAssistantMessage> &
-  Record<string, unknown> & { type: 'stream_event' };
-type ClaudeSystemMessage = Partial<SDKSystemMessage | SDKCompactBoundaryMessage> &
-  Record<string, unknown> & { type: 'system' };
+type ClaudeSyntheticToolResult = {
+  type: 'tool_result';
+  tool_use_id: string;
+  output: unknown;
+  name?: string;
+  is_error?: boolean;
+  uuid?: string;
+};
+type ClaudeLegacyResultError = {
+  type: 'result';
+  subtype: string;
+  is_error: true;
+  result: string;
+  permission_denials?: unknown[];
+  uuid?: string;
+};
+type ClaudeLegacyResultMarker = {
+  type: 'result';
+  subtype: string;
+  is_error: true;
+  permission_denials?: unknown[];
+  uuid?: string;
+};
+export type ClaudeObservationMessage =
+  | SDKMessage
+  | ClaudeSyntheticToolResult
+  | ClaudeLegacyResultError
+  | ClaudeLegacyResultMarker;
+type ClaudeTranscriptMessage = SDKAssistantMessage | SDKUserMessage;
+type ClaudeResultMessage = SDKResultMessage | ClaudeLegacyResultError | ClaudeLegacyResultMarker;
+type ClaudeStreamEventMessage = SDKPartialAssistantMessage;
+type ClaudeSystemMessage = Extract<SDKMessage, { type: 'system' }> | SDKCompactBoundaryMessage | SDKSystemMessage;
 
 export function isClaudeObservationMessage(record: Record<string, unknown>): record is ClaudeObservationMessage {
   return (
@@ -64,18 +89,19 @@ function resetIso(value: unknown): string | undefined {
 
 export function claudeUsageRecordsFromRecord(record: Record<string, unknown>): MeshAgentUsageRecord[] {
   if (record.type !== 'rate_limit_event') return [];
-  const info = recordValue(record.rate_limit_info ?? record.rateLimitInfo);
-  const id = textValue(info?.rateLimitType, info?.rate_limit_type);
-  if (!info || !id) return [];
-  const used = numberValue(info.usedPercent, info.utilization, info.used_percent);
-  const status = textValue(info.status);
+  const event = record as SDKRateLimitEvent;
+  const info = event.rate_limit_info;
+  const id = info.rateLimitType;
+  if (!id) return [];
+  const used = info.utilization;
+  const status = info.status;
   if (used === undefined && !status) return [];
   return [
     {
       name: id,
       current: used === undefined ? (status === 'allowed' ? 100 : 0) : Math.max(0, Math.min(100, 100 - used)),
       max: 100,
-      resetAt: resetIso(info.resetsAt ?? info.resets_at)
+      resetAt: resetIso(info.resetsAt)
     }
   ];
 }
@@ -97,7 +123,9 @@ function isClaudeSystemMessage(record: ClaudeObservationMessage): record is Clau
 }
 
 function claudeResultText(record: ClaudeResultMessage): string {
-  return textValue(record.result, record.response) ?? resultMarkerText(record);
+  if ('result' in record) return record.result;
+  if ('errors' in record) return record.errors.join('\n') || resultMarkerText(record);
+  return resultMarkerText(record);
 }
 
 function claudeContentHasText(content: unknown): boolean {
@@ -149,8 +177,8 @@ function claudeContentEvents(args: {
         raw: args.raw
       });
     }
-    if (item.type === 'thinking' || item.type === 'reasoning') {
-      const text = textValue(item.thinking, item.text, item.content);
+    if (item.type === 'thinking') {
+      const text = textValue(item.thinking);
       if (!text) return [];
       return thinkingObservation({
         id: claudeProjectionId(args.id, args.recordIndex, `thinking:${partIndex}`, args.indexedId),
@@ -217,8 +245,7 @@ function claudeToolCallId(event: MeshAgentObservationEvent): string | undefined 
   const partIndex = partIndexMatch ? Number(partIndexMatch[1]) : undefined;
   for (const rawEvent of event.provenance.rawEvents) {
     const raw = recordValue(rawEvent);
-    const payload = recordValue(raw?.payload);
-    const direct = textValue(raw?.tool_use_id, raw?.toolUseId, raw?.callId, payload?.callId);
+    const direct = raw?.type === 'tool_result' ? textValue(raw.tool_use_id) : undefined;
     if (direct) return direct;
     const nativeBlock = recordValue(recordValue(raw?.event)?.content_block);
     const nativeId = nativeBlock?.type === 'tool_use' ? textValue(nativeBlock.id) : undefined;
@@ -290,7 +317,7 @@ export function claudeRecordEvents(
     const message = record.message;
     const messageRecord =
       message && typeof message === 'object' && !Array.isArray(message) ? looseRecordSchema.parse(message) : undefined;
-    const content = messageRecord?.content ?? record.content;
+    const content = messageRecord?.content;
     const createdAt = providerIsoTimestamp(textValue(record.timestamp));
     const contentEvents = claudeContentEvents({
       id: base,
@@ -303,7 +330,7 @@ export function claudeRecordEvents(
       textRole: record.type === 'user' ? 'user' : 'agent'
     });
     const startsTurn = record.type === 'user' && claudeContentHasText(content);
-    const stopReason = textValue(messageRecord?.stop_reason, record.stop_reason);
+    const stopReason = textValue(messageRecord?.stop_reason);
     const isHistoryTranscript = textValue(record.uuid) !== undefined && textValue(record.session_id) === undefined;
     const endsTurn =
       isHistoryTranscript &&
@@ -345,15 +372,13 @@ export function claudeRecordEvents(
     return observation({
       id: claudeTopLevelProjectionId(base, recordIndex, 'tool-result', indexedId),
       role: 'tool',
-      text: rawTextValue(loose.output, loose.result, loose.content) ?? JSON.stringify(record),
+      text: rawTextValue(loose.output) ?? JSON.stringify(record),
       source: 'claude-code-sdk',
       providerEventType: 'tool_result',
       tool: {
-        ...(textValue(loose.name, loose.tool) ? { name: textValue(loose.name, loose.tool) } : {}),
-        ...(textValue(loose.tool_use_id, loose.id) ? { callId: textValue(loose.tool_use_id, loose.id) } : {}),
-        ...((loose.output ?? loose.result ?? loose.content) === undefined
-          ? {}
-          : { output: loose.output ?? loose.result ?? loose.content }),
+        ...(textValue(loose.name) ? { name: textValue(loose.name) } : {}),
+        ...(textValue(loose.tool_use_id) ? { callId: textValue(loose.tool_use_id) } : {}),
+        ...(loose.output === undefined ? {} : { output: loose.output }),
         status: loose.is_error === true ? 'failed' : 'completed'
       },
       raw: record
@@ -366,8 +391,8 @@ export function claudeRecordEvents(
     const delta = e.delta;
     if (e.type === 'content_block_delta' && delta && typeof delta === 'object' && !Array.isArray(delta)) {
       const d = delta as Record<string, unknown>;
-      if (d.type === 'thinking_delta' || d.thinking !== undefined) {
-        const text = rawTextValue(d.thinking, d.text);
+      if (d.type === 'thinking_delta') {
+        const text = rawTextValue(d.thinking);
         if (text === undefined || text.length === 0) return [];
         return thinkingObservation({
           id: claudeProjectionId(base, recordIndex, 'thinking-delta', indexedId),
@@ -378,7 +403,7 @@ export function claudeRecordEvents(
           preserveWhitespace: true
         });
       }
-      if (d.type === 'input_json_delta' || d.partial_json !== undefined) {
+      if (d.type === 'input_json_delta') {
         return observation({
           id: claudeProjectionId(base, recordIndex, 'stream-boundary', indexedId),
           role: 'system',
@@ -459,7 +484,7 @@ export function claudeRecordEvents(
     return observation({
       id: claudeProjectionId(base, recordIndex, 'system', indexedId),
       role: 'system',
-      text: textValue(record.subtype, record.error),
+      text: record.subtype,
       source: 'claude-code-sdk',
       providerEventType: 'system',
       raw: record

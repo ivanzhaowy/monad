@@ -1,20 +1,15 @@
 import type { MeshAgentObservationEvent } from '@monad/protocol';
+import type { CodexAppServerNotification, CodexAppServerServerRequest } from '../app-server/protocol.ts';
 import type { CodexObservationNotification } from './index.ts';
 
 import {
-  commandText,
-  numberValue,
   observation,
   providerEpochMsTimestamp,
   providerEpochSecondsTimestamp,
-  rawTextValue,
-  recordValue,
   textValue,
-  thinkingObservation,
-  turnEndReasonFromStopValue
+  thinkingObservation
 } from '../../shared/observation/observation-projection.ts';
 import {
-  codexAppServerItemRecord,
   codexAppServerToolCallObservation,
   codexAppServerToolResultObservation,
   hasCodexAppServerToolInput,
@@ -24,6 +19,38 @@ import {
 } from './observation-app-server-tool.ts';
 import { codexResponseItem, isCodexObservationResponseItem } from './observation-response-item.ts';
 
+type Notification<M extends CodexAppServerNotification['method']> = Extract<CodexAppServerNotification, { method: M }>;
+type ServerRequest<M extends CodexAppServerServerRequest['method']> = Extract<
+  CodexAppServerServerRequest,
+  { method: M }
+>;
+
+function isLegacyCodexAgentMessageItem(item: unknown): item is { type: 'agent_message'; text: string } {
+  return (
+    !!item &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    (item as { type?: unknown }).type === 'agent_message' &&
+    typeof (item as { text?: unknown }).text === 'string'
+  );
+}
+
+function notificationParams<M extends CodexAppServerNotification['method']>(
+  record: CodexObservationNotification,
+  method: M
+): Notification<M>['params'] {
+  if (record.method !== method) throw new Error(`Expected Codex notification ${method}`);
+  return (record as unknown as Notification<M>).params as Notification<M>['params'];
+}
+
+function serverRequestParams<M extends CodexAppServerServerRequest['method']>(
+  record: CodexObservationNotification,
+  method: M
+): ServerRequest<M>['params'] {
+  if (record.method !== method) throw new Error(`Expected Codex server request ${method}`);
+  return (record as unknown as ServerRequest<M>).params as ServerRequest<M>['params'];
+}
+
 export function codexAppServerRecordEvents(
   id: string,
   record: CodexObservationNotification,
@@ -31,12 +58,9 @@ export function codexAppServerRecordEvents(
 ): MeshAgentObservationEvent[] {
   const method = record.method;
   if (!method) return [];
-  const params =
-    record.params && typeof record.params === 'object' && !Array.isArray(record.params) ? record.params : {};
-  const p = params as Record<string, unknown>;
   if (method === 'thread/started') {
-    const thread = p.thread && typeof p.thread === 'object' && !Array.isArray(p.thread) ? p.thread : {};
-    const cwd = textValue((thread as Record<string, unknown>).cwd);
+    const { thread } = notificationParams(record, method);
+    const cwd = thread?.cwd;
     return observation({
       id: `${id}:json:${recordIndex}:thread-started`,
       role: 'system',
@@ -47,9 +71,9 @@ export function codexAppServerRecordEvents(
     });
   }
   if (method === 'mcpServer/startupStatus/updated') {
-    const name = textValue(p.name) ?? 'MCP server';
-    const status = textValue(p.status) ?? 'updated';
-    const detail = textValue(p.error) ?? textValue(p.failureReason);
+    const params = notificationParams(record, method);
+    const { name, status } = params;
+    const detail = params.error ?? params.failureReason;
     return observation({
       id: `${id}:json:${recordIndex}:mcp-status`,
       projection: 'unknown',
@@ -63,17 +87,18 @@ export function codexAppServerRecordEvents(
           {
             name,
             status,
-            ...(textValue(p.error) ? { error: textValue(p.error) as string } : {}),
-            ...(textValue(p.failureReason) ? { failureReason: textValue(p.failureReason) as string } : {})
+            ...(params.error ? { error: params.error } : {}),
+            ...(params.failureReason ? { failureReason: params.failureReason } : {})
           }
         ],
-        ...(textValue(p.threadId) ? { scopeId: textValue(p.threadId) as string } : {})
+        ...(params.threadId ? { scopeId: params.threadId } : {})
       },
       raw: record
     });
   }
   if (method === 'turn/plan/updated') {
-    const steps = codexPlanSteps(p.plan);
+    const params = notificationParams(record, method);
+    const steps = params.plan;
     if (steps.length === 0) return [];
     const done = steps.filter((step) => step.status === 'completed').length;
     const active = steps.find((step) => step.status === 'inProgress')?.step;
@@ -87,21 +112,21 @@ export function codexAppServerRecordEvents(
       progress: {
         kind: 'plan',
         steps: steps as [(typeof steps)[number], ...(typeof steps)[number][]],
-        ...(textValue(p.turnId) ? { scopeId: textValue(p.turnId) as string } : {})
+        scopeId: params.turnId
       },
       raw: record
     });
   }
   if (method === 'error') {
-    const error = recordValue(p.error);
-    const message = textValue(error?.message) ?? 'Codex reported an error';
-    const detail = textValue(error?.additionalDetails);
+    const params = notificationParams(record, method);
+    const message = params.error.message;
+    const detail = params.error.additionalDetails;
     return observation({
       id: `${id}:json:${recordIndex}:error`,
       role: 'system',
       text: message,
       diagnostic: {
-        severity: p.willRetry === true ? 'warning' : 'error',
+        severity: params.willRetry ? 'warning' : 'error',
         message,
         ...(detail ? { detail } : {})
       },
@@ -112,18 +137,17 @@ export function codexAppServerRecordEvents(
   }
   if (method === 'hook/completed') {
     // Hooks run on every turn and almost always succeed; only a failed run is worth a card.
-    const run = recordValue(p.run);
-    const status = textValue(run?.status);
-    if (!status || status === 'completed') return [];
-    const name = textValue(run?.eventName) ?? 'hook';
-    const detail = textValue(run?.statusMessage, run?.sourcePath);
+    const { run } = notificationParams(record, method);
+    if (run.status === 'completed') return [];
+    const name = run.eventName;
+    const detail = run.statusMessage ?? `Source: ${run.sourcePath}`;
     return observation({
       id: `${id}:json:${recordIndex}:hook`,
       role: 'system',
-      text: `Hook ${name} ${status}`,
+      text: `Hook ${name} ${run.status}`,
       diagnostic: {
         severity: 'warning',
-        message: `Hook ${name} ${status}`,
+        message: `Hook ${name} ${run.status}`,
         ...(detail ? { detail } : {})
       },
       source: 'codex-app-server',
@@ -132,7 +156,7 @@ export function codexAppServerRecordEvents(
     });
   }
   if (method === 'rawResponseItem/completed') {
-    const item = p.item;
+    const { item } = notificationParams(record, method);
     return isCodexObservationResponseItem(item)
       ? codexResponseItem(id, item, recordIndex, 'codex-app-server', record)
       : [];
@@ -158,8 +182,8 @@ export function codexAppServerRecordEvents(
     });
   }
   if (method === 'item/started') {
-    const item = codexAppServerItemRecord(p);
-    if (!item) return [];
+    const params = notificationParams(record, method);
+    const item = params.item as unknown as Record<string, unknown>;
     if (!isCodexAppServerToolLikeItem(item)) return [];
     return codexAppServerToolCallObservation({
       id,
@@ -167,13 +191,13 @@ export function codexAppServerRecordEvents(
       method,
       record,
       item,
-      createdAt: providerEpochMsTimestamp(numberValue(p.startedAtMs))
+      createdAt: providerEpochMsTimestamp(params.startedAtMs)
     });
   }
   if (method === 'item/completed') {
-    const item = codexAppServerItemRecord(p);
-    if (!item) return [];
-    const createdAt = providerEpochMsTimestamp(numberValue(p.completedAtMs));
+    const params = notificationParams(record, method);
+    const item = params.item as unknown as Record<string, unknown>;
+    const createdAt = providerEpochMsTimestamp(params.completedAtMs);
     const itemType = textValue(item.type);
     if (itemType === 'contextCompaction') {
       return observation({
@@ -182,6 +206,17 @@ export function codexAppServerRecordEvents(
         text: 'Context compacted',
         source: 'codex-app-server',
         providerEventType: 'contextCompaction',
+        createdAt,
+        raw: record
+      });
+    }
+    if (isLegacyCodexAgentMessageItem(item)) {
+      return observation({
+        id: `${id}:json:${recordIndex}:agent-message`,
+        role: 'agent',
+        text: item.text,
+        source: 'codex-app-server',
+        providerEventType: 'item/agentMessage',
         createdAt,
         raw: record
       });
@@ -199,32 +234,64 @@ export function codexAppServerRecordEvents(
       ? [...codexAppServerToolCallObservation({ id, recordIndex, method, record, item, createdAt }), ...result]
       : result;
   }
-  if (
-    method === 'item/commandExecution/outputDelta' ||
-    method === 'command/exec/outputDelta' ||
-    method === 'process/outputDelta' ||
-    method === 'item/fileChange/outputDelta' ||
-    method === 'item/mcpToolCall/progress'
-  ) {
-    // A delta frame carries no item, only `itemId` — and that id must match the one the call and
-    // result declare, or the delta renders as its own card instead of streaming into the command's.
-    const deltaCallId = textValue(p.itemId, p.callId, p.call_id);
+  if (method === 'item/commandExecution/outputDelta' || method === 'item/fileChange/outputDelta') {
+    const params = notificationParams(record, method);
     return observation({
       id: `${id}:json:${recordIndex}:tool-delta`,
       role: 'tool',
-      text: rawTextValue(p.delta, p.output, p.text, p.message),
+      text: params.delta,
       source: 'codex-app-server',
       providerEventType: method,
-      ...(deltaCallId ? { tool: { callId: deltaCallId, status: 'running' as const } } : {}),
+      tool: { callId: params.itemId, status: 'running' as const },
+      raw: record,
+      preserveWhitespace: true
+    });
+  }
+  if (method === 'item/mcpToolCall/progress') {
+    const params = notificationParams(record, method);
+    return observation({
+      id: `${id}:json:${recordIndex}:tool-delta`,
+      role: 'tool',
+      text: params.message,
+      source: 'codex-app-server',
+      providerEventType: method,
+      tool: { callId: params.itemId, status: 'running' },
+      raw: record,
+      preserveWhitespace: true
+    });
+  }
+  if (method === 'command/exec/outputDelta') {
+    const params = notificationParams(record, method);
+    return observation({
+      id: `${id}:json:${recordIndex}:tool-delta`,
+      role: 'tool',
+      text: Buffer.from(params.deltaBase64, 'base64').toString(),
+      source: 'codex-app-server',
+      providerEventType: method,
+      tool: { callId: params.processId, status: 'running' },
+      raw: record,
+      preserveWhitespace: true
+    });
+  }
+  if (method === 'process/outputDelta') {
+    const params = notificationParams(record, method);
+    return observation({
+      id: `${id}:json:${recordIndex}:tool-delta`,
+      role: 'tool',
+      text: Buffer.from(params.deltaBase64, 'base64').toString(),
+      source: 'codex-app-server',
+      providerEventType: method,
+      tool: { callId: params.processHandle, status: 'running' },
       raw: record,
       preserveWhitespace: true
     });
   }
   if (method === 'item/agentMessage/delta') {
+    const params = notificationParams(record, method);
     return observation({
       id: `${id}:json:${recordIndex}:agent-delta`,
       role: 'agent',
-      text: rawTextValue(p.delta, p.text),
+      text: params.delta,
       source: 'codex-app-server',
       providerEventType: method,
       raw: record,
@@ -236,9 +303,10 @@ export function codexAppServerRecordEvents(
     method === 'item/reasoning/textDelta' ||
     method === 'item/plan/delta'
   ) {
+    const params = notificationParams(record, method);
     return thinkingObservation({
       id: `${id}:json:${recordIndex}:reasoning-delta`,
-      text: rawTextValue(p.delta, p.text),
+      text: params.delta,
       source: 'codex-app-server',
       providerEventType: method,
       raw: record,
@@ -249,47 +317,67 @@ export function codexAppServerRecordEvents(
     // Turn diffs are cumulative snapshots retained by the raw view; item/fileChange owns public edit cards.
     return [];
   }
-  if (method === 'turn/started' || method === 'turn/completed' || method === 'thread/status/changed') {
-    const turn = recordValue(p.turn);
-    const createdAt =
-      method === 'turn/started'
-        ? providerEpochSecondsTimestamp(numberValue(turn?.startedAt))
-        : method === 'turn/completed'
-          ? providerEpochSecondsTimestamp(numberValue(turn?.completedAt))
-          : undefined;
+  if (method === 'turn/started') {
+    const { turn } = notificationParams(record, method);
     return observation({
       id: `${id}:json:${recordIndex}:status`,
       role: 'system',
-      text: textValue(p.status, p.type) ?? method,
+      text: 'Turn started',
       source: 'codex-app-server',
       providerEventType: method,
-      createdAt,
-      turnEndReason: turnEndReasonFromStopValue(recordValue(p.error) ? 'error' : undefined, p.reason, turn?.status),
+      createdAt: providerEpochSecondsTimestamp(turn?.startedAt ?? undefined),
       raw: record
     });
   }
-  if (method.includes('Approval') || method.includes('approval')) {
-    const command = commandText(p.command);
-    const reason = textValue(p.reason);
+  if (method === 'turn/completed') {
+    const { turn } = notificationParams(record, method);
+    return observation({
+      id: `${id}:json:${recordIndex}:status`,
+      role: 'system',
+      text: 'Turn completed',
+      source: 'codex-app-server',
+      providerEventType: method,
+      createdAt: providerEpochSecondsTimestamp(turn?.completedAt ?? undefined),
+      turnEndReason:
+        turn?.error || turn?.status === 'failed' ? 'error' : turn?.status === 'interrupted' ? 'aborted' : 'completed',
+      raw: record
+    });
+  }
+  if (method === 'thread/status/changed') {
+    const { status } = notificationParams(record, method);
+    return observation({
+      id: `${id}:json:${recordIndex}:status`,
+      role: 'system',
+      text: status.type,
+      source: 'codex-app-server',
+      providerEventType: method,
+      turnEndReason: status.type === 'idle' ? 'completed' : undefined,
+      raw: record
+    });
+  }
+  if (method === 'item/commandExecution/requestApproval') {
+    const params = serverRequestParams(record, method);
     return observation({
       id: `${id}:json:${recordIndex}:approval`,
       role: 'tool',
-      text: `Approval requested: ${command ?? reason ?? method}`,
+      text: `Approval requested: ${params.command ?? params.reason ?? method}`,
+      source: 'codex-app-server',
+      providerEventType: method,
+      raw: record
+    });
+  }
+  if (method === 'item/fileChange/requestApproval') {
+    const params = serverRequestParams(record, method);
+    return observation({
+      id: `${id}:json:${recordIndex}:approval`,
+      role: 'tool',
+      text: `Approval requested: ${params.reason ?? params.grantRoot ?? method}`,
       source: 'codex-app-server',
       providerEventType: method,
       raw: record
     });
   }
   return [];
-}
-
-function codexPlanSteps(value: unknown): { step: string; status: string }[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    const record = recordValue(entry);
-    const step = textValue(record?.step);
-    return step ? [{ step, status: textValue(record?.status) ?? 'pending' }] : [];
-  });
 }
 
 const CODEX_LIVE_APP_SERVER_EVENT_METHODS = new Map([

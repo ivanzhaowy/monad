@@ -1936,6 +1936,7 @@
   "web.workplace.nativeSessionUnavailableTitle": "原生 session 历史不可用",
   "web.workplace.nativeSessionUnavailableDescription": "原 session 已被删除或归档，无法恢复。",
   "web.workplace.shell.exitCode": "退出码 {code}",
+  "web.workplace.shell.noOutput": "无输出",
   "web.workplace.shell.toolCall": "工具调用",
   "web.workplace.noObservationActivity": "暂无活动。",
   "web.workplace.showSessionUsage": "查看 session 用量",

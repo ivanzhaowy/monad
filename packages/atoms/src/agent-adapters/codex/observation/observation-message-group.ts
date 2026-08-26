@@ -318,7 +318,9 @@ function codexToolGroupEvents(id: string, group: CodexToolGroup): MeshAgentObser
   const completedItem = {
     ...group.startedItem,
     ...group.completedItem,
-    ...(!hasCodexAppServerToolOutput(group.completedItem) && group.fragments.length > 0
+    ...(group.completedItem.type === 'commandExecution' &&
+    group.completedItem.aggregatedOutput === null &&
+    group.fragments.length > 0
       ? { aggregatedOutput: group.fragments.join('') }
       : {})
   };

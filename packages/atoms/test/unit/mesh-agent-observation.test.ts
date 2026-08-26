@@ -4,6 +4,7 @@ import type { ObservationTimelineEntry } from '../../src/workplace-experiences/c
 
 import { expect, test } from 'bun:test';
 
+import { observationFixtureSchema } from '../../src/agent-adapters/fixtures/observation-fixture.ts';
 import { builtinAgentAdapters } from '../../src/agent-adapters/index.ts';
 import { toAgentObservationEvent } from '../../src/agent-adapters/shared/observation/neutral-observation.ts';
 import { agentObservationCards } from '../../src/workplace-experiences/chat-room/components/observation/card-projection.ts';
@@ -28,6 +29,10 @@ import {
   meshAgentUsageLimitMeter,
   meshAgentUsageLimitMeterFromResponse
 } from '../../src/workplace-experiences/experience/mesh-agent-observation/mesh-agent-observation.ts';
+import emptyCommandFixture from '../fixtures/mesh-agent-observation/codex-command-empty-output.raw.json' with {
+  type: 'json'
+};
+import { recordedCodexAppServerItemLifecycle } from '../helpers/recorded-codex-app-server.ts';
 
 configureMeshAgentObservationAdapterResolver((provider) =>
   builtinAgentAdapters.find((adapter) => adapter.provider === provider)
@@ -595,22 +600,22 @@ test('MeshAgent observation projects thinking records from all adapters', () => 
       provider: 'qwen',
       output: JSON.stringify({
         type: 'assistant',
-        message: { content: [{ type: 'thinking', thinking: 'checking files' }] }
+        message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'checking files' }] }
       }),
       source: 'qwen-code-sdk',
       type: 'thinking',
       text: 'checking files'
     },
     {
-      provider: 'gemini',
-      output: JSON.stringify({ type: 'reasoning', reasoning: 'planning next step' }),
-      source: 'gemini-cli',
-      type: 'reasoning',
-      text: 'planning next step'
-    },
-    {
       provider: 'codex',
-      output: JSON.stringify({ type: 'response_item', payload: { type: 'reasoning', text: 'considering patch' } }),
+      output: JSON.stringify({
+        type: 'response_item',
+        payload: {
+          type: 'reasoning',
+          summary: [{ type: 'summary_text', text: 'considering patch' }],
+          encrypted_content: null
+        }
+      }),
       source: 'codex-exec',
       type: 'reasoning',
       text: 'considering patch'
@@ -1618,13 +1623,13 @@ test('Codex app-server observation keeps provider events in timeline order', () 
   expect(items.map((item) => item.text)).toEqual([
     'codegraph starting',
     '{"id":1,"result":{"turn":{"id":"turn_a","status":"inProgress"}}}',
-    'turn/started',
+    'Turn started',
     'First',
-    'turn/completed',
+    'Turn completed',
     '{"id":2,"result":{"turn":{"id":"turn_b","status":"inProgress"}}}',
-    'turn/started',
+    'Turn started',
     'Second',
-    'turn/completed'
+    'Turn completed'
   ]);
   expect(items.map((item) => item.source)).toEqual([
     'codex-app-server',
@@ -1798,15 +1803,41 @@ test('Codex turns page history projects explicit turn boundaries around each ret
       data: [
         {
           id: 'turn_1',
-          startedAtMs: 1_784_000_000_000,
-          completedAtMs: 1_784_000_005_000,
-          items: [{ type: 'agentMessage', id: 'msg_1', text: 'first turn answer' }]
+          startedAt: 1_784_000_000,
+          completedAt: 1_784_000_005,
+          durationMs: 5_000,
+          status: 'completed',
+          error: null,
+          itemsView: 'full',
+          items: [
+            {
+              type: 'agentMessage',
+              id: 'msg_1',
+              text: 'first turn answer',
+              phase: null,
+              memoryCitation: null,
+              delivery: null
+            }
+          ]
         },
         {
           id: 'turn_2',
-          startedAtMs: 1_784_000_010_000,
-          completedAtMs: 1_784_000_015_000,
-          items: [{ type: 'agentMessage', id: 'msg_2', text: 'second turn answer' }]
+          startedAt: 1_784_000_010,
+          completedAt: 1_784_000_015,
+          durationMs: 5_000,
+          status: 'completed',
+          error: null,
+          itemsView: 'full',
+          items: [
+            {
+              type: 'agentMessage',
+              id: 'msg_2',
+              text: 'second turn answer',
+              phase: null,
+              memoryCitation: null,
+              delivery: null
+            }
+          ]
         }
       ]
     }
@@ -1825,63 +1856,19 @@ test('Codex turns page history projects explicit turn boundaries around each ret
 });
 
 test('Codex app-server observation projects item tool lifecycle and output deltas', () => {
-  const output = [
-    JSON.stringify({
-      method: 'item/started',
-      params: {
-        item: {
-          type: 'commandExecution',
-          command: 'bun test'
-        }
-      }
-    }),
-    JSON.stringify({
-      method: 'item/commandExecution/outputDelta',
-      params: { delta: 'running' }
-    }),
-    JSON.stringify({
-      method: 'item/commandExecution/outputDelta',
-      params: { delta: ' tests' }
-    }),
-    JSON.stringify({
-      method: 'item/completed',
-      params: {
-        item: {
-          type: 'commandExecution',
-          output: 'ok'
-        }
-      }
-    })
-  ].join('\n');
+  const records = recordedCodexAppServerItemLifecycle('commandExecution', 'item/commandExecution/outputDelta');
+  const output = records.map((record) => JSON.stringify(record)).join('\n');
 
   const items = meshAgentStreamItems({ id: 'mesh_codex0000000', provider: 'codex', output });
 
   expect(items.map((item) => ({ role: item.role, type: item.providerEventType, text: item.text }))).toEqual([
-    { role: 'tool', type: 'function_call', text: 'Tool call commandExecution bun test' },
-    { role: 'tool', type: 'item/commandExecution/outputDelta', text: 'running tests' },
-    { role: 'tool', type: 'function_call_output', text: 'ok' }
+    { role: 'tool', type: 'function_call', text: 'Tool call commandExecution <text:119>' },
+    { role: 'tool', type: 'function_call_output', text: '<text:123>' }
   ]);
 });
 
 test('Codex app-server observation settles a completed image view without an explicit output', () => {
-  const records = [
-    {
-      method: 'item/started',
-      params: {
-        threadId: 'thread_1',
-        turnId: 'turn_1',
-        item: { id: 'image_view_1', type: 'imageView', path: '/tmp/page-17.png' }
-      }
-    },
-    {
-      method: 'item/completed',
-      params: {
-        threadId: 'thread_1',
-        turnId: 'turn_1',
-        item: { id: 'image_view_1', type: 'imageView', path: '/tmp/page-17.png' }
-      }
-    }
-  ];
+  const records = recordedCodexAppServerItemLifecycle('imageView');
 
   const events = meshAgentNeutralStreamItems({
     id: 'mesh_codex_image_view',
@@ -1900,54 +1887,15 @@ test('Codex app-server observation settles a completed image view without an exp
     resultStatus: result?.tool?.status,
     streaming: card.streaming
   }).toEqual({
-    callId: 'image_view_1',
-    resultCallId: 'image_view_1',
+    callId: '<id:47>',
+    resultCallId: '<id:47>',
     resultStatus: 'completed',
     streaming: false
   });
 });
 
 test('Codex app-server observation folds a command lifecycle into one ordered tool card', () => {
-  const records = [
-    {
-      method: 'item/started',
-      params: {
-        threadId: 'thread_1',
-        turnId: 'turn_1',
-        item: {
-          id: 'item_1',
-          type: 'command_execution',
-          command: 'bun test',
-          aggregated_output: '',
-          exit_code: null,
-          status: 'running'
-        }
-      }
-    },
-    {
-      method: 'item/commandExecution/outputDelta',
-      params: { threadId: 'thread_1', turnId: 'turn_1', itemId: 'item_1', delta: 'running' }
-    },
-    {
-      method: 'item/commandExecution/outputDelta',
-      params: { threadId: 'thread_1', turnId: 'turn_1', itemId: 'item_1', delta: ' tests' }
-    },
-    {
-      method: 'item/completed',
-      params: {
-        threadId: 'thread_1',
-        turnId: 'turn_1',
-        item: {
-          id: 'item_1',
-          type: 'command_execution',
-          command: 'bun test',
-          aggregated_output: 'running tests',
-          exit_code: 0,
-          status: 'completed'
-        }
-      }
-    }
-  ];
+  const records = recordedCodexAppServerItemLifecycle('commandExecution', 'item/commandExecution/outputDelta');
 
   const adapter = builtinAgentAdapters.find((candidate) => candidate.provider === 'codex');
   if (!adapter?.events) throw new Error('Expected Codex observation adapter');
@@ -1977,22 +1925,25 @@ test('Codex app-server observation folds a command lifecycle into one ordered to
       {
         kind: 'tool-call',
         tool: {
-          callId: 'item_1',
+          callId: '<id:43>',
           category: 'shell',
-          input: 'bun test',
-          name: 'command_execution',
+          cwd: '<path:3>',
+          input: '<text:119>',
+          name: 'commandExecution',
           status: 'running'
         }
       },
       {
         kind: 'tool-result',
         tool: {
-          callId: 'item_1',
+          callId: '<id:43>',
           category: 'shell',
+          cwd: '<path:3>',
+          durationMs: 2850,
           exitCode: 0,
-          input: 'bun test',
-          name: 'command_execution',
-          output: 'running tests',
+          input: '<text:119>',
+          name: 'commandExecution',
+          output: '<text:123>',
           status: 'completed'
         }
       }
@@ -2001,19 +1952,22 @@ test('Codex app-server observation folds a command lifecycle into one ordered to
       {
         kind: 'tool',
         call: {
-          callId: 'item_1',
+          callId: '<id:43>',
           category: 'shell',
-          input: 'bun test',
-          name: 'command_execution',
+          cwd: '<path:3>',
+          input: '<text:119>',
+          name: 'commandExecution',
           status: 'running'
         },
         result: {
-          callId: 'item_1',
+          callId: '<id:43>',
           category: 'shell',
+          cwd: '<path:3>',
+          durationMs: 2850,
           exitCode: 0,
-          input: 'bun test',
-          name: 'command_execution',
-          output: 'running tests',
+          input: '<text:119>',
+          name: 'commandExecution',
+          output: '<text:123>',
           status: 'completed'
         }
       }
@@ -2028,7 +1982,7 @@ test('Codex image generation stays running until completion and exposes the gene
       item: {
         id: 'image_1',
         type: 'imageGeneration',
-        status: 'in_progress',
+        status: 'inProgress',
         revisedPrompt: null,
         result: ''
       }
@@ -2075,7 +2029,7 @@ test('Codex image generation stays running until completion and exposes the gene
     running: [{ kind: 'tool', streaming: true }],
     settled: {
       events: [
-        { kind: 'tool-call', status: 'running', text: 'Tool call imageGeneration' },
+        { kind: 'tool-call', status: 'running', text: 'Tool call Image generation' },
         { kind: 'tool-result', status: 'completed', text: '/tmp/generated.png' }
       ],
       streaming: false,
@@ -2180,14 +2134,14 @@ test('Codex history file changes render as paired semantic tool cards', () => {
     cardCount: 1,
     call: {
       callId: 'file_change_1',
+      input: [{ path: '/tmp/example.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@' }],
       name: 'File change',
       status: 'completed'
     },
     result: {
       callId: 'file_change_1',
       name: 'File change',
-      output:
-        '{"id":"file_change_1","type":"fileChange","status":"completed","changes":[{"path":"/tmp/example.ts","kind":{"type":"update"},"diff":"@@ -1 +1 @@"}]}',
+      output: [{ path: '/tmp/example.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@' }],
       status: 'completed'
     }
   });
@@ -2241,12 +2195,16 @@ test('Codex app-server observation projects completed MCP tool calls with argume
           query: 'apps/web MeshAgent settings',
           maxFiles: 8
         },
+        appContext: null,
+        pluginId: null,
+        readOnlyHint: null,
         result: {
           content: [{ type: 'text', text: 'Found 209 symbols across 91 files.' }],
           structuredContent: null,
-          error: null,
-          durationMs: 232
-        }
+          _meta: null
+        },
+        error: null,
+        durationMs: 232
       }
     }
   };
@@ -2307,7 +2265,7 @@ test('Codex app-server observation collapses repeated MCP completion records by 
     {
       role: 'tool',
       type: 'function_call_output',
-      text: JSON.stringify(completed.params.item)
+      text: JSON.stringify(completed.params.item.error)
     }
   ]);
   expect(renderTimeline(items).map((entry) => (entry.kind === 'public' ? entry.card.kind : entry.card.type))).toEqual([
@@ -2500,42 +2458,6 @@ test('Codex app-server observation projects web search and compaction items', ()
   ]);
 });
 
-test('Codex app-server observation recovers every generic tool name from its semantic input', () => {
-  const events = meshAgentNeutralStreamItems({
-    id: 'mesh_codex_generic_tools',
-    provider: 'codex',
-    output: JSON.stringify({
-      method: 'item/completed',
-      params: {
-        item: {
-          type: 'tool',
-          id: 'tool_fetch_1',
-          input: { type: 'fetch_page', url: 'https://example.com' },
-          output: 'Fetched page.'
-        }
-      }
-    })
-  });
-
-  expect(
-    agentObservationCards(events, 'codex').map((card) => ({
-      callId: cardToolCallPayload(card)?.tool?.callId,
-      input: cardToolCallPayload(card)?.tool?.input,
-      kind: card.kind,
-      name: cardToolCallPayload(card)?.tool?.name,
-      output: cardToolResultPayload(card)?.tool?.output
-    }))
-  ).toEqual([
-    {
-      callId: 'tool_fetch_1',
-      input: { type: 'fetch_page', url: 'https://example.com' },
-      kind: 'tool',
-      name: 'Fetch Page',
-      output: 'Fetched page.'
-    }
-  ]);
-});
-
 test('Codex app-server observation projects a bare context compaction item', () => {
   const record = { type: 'contextCompaction', id: 'item-785' };
 
@@ -2614,8 +2536,15 @@ test('Codex app-server usage meter reads rate limit updates', () => {
     method: 'account/rateLimits/updated',
     params: {
       rateLimits: {
+        limitId: null,
+        limitName: null,
         primary: { usedPercent: 6, windowDurationMins: 300, resetsAt: 1_782_935_600_000 },
-        secondary: { usedPercent: 25, windowDurationMins: 10_080, resetsAt: 1_783_022_400_000 }
+        secondary: { usedPercent: 25, windowDurationMins: 10_080, resetsAt: 1_783_022_400_000 },
+        credits: null,
+        individualLimit: null,
+        spendControlReached: null,
+        planType: null,
+        rateLimitReachedType: null
       }
     }
   });
@@ -2623,8 +2552,8 @@ test('Codex app-server usage meter reads rate limit updates', () => {
   expect(meshAgentUsageLimitMeter({ provider: 'codex', output })).toMatchObject({
     title: 'Usage remaining',
     rows: [
-      { id: 'primary', label: '5-hour limit', percent: 94 },
-      { id: 'secondary', label: 'Weekly · all models', percent: 75 }
+      { id: 'codex:primary', label: 'codex:primary', percent: 94 },
+      { id: 'codex:secondary', label: 'codex:secondary', percent: 75 }
     ]
   });
   expect(meshAgentStreamItems({ id: 'mesh_codex0000000', provider: 'codex', output }).map((item) => item.text)).toEqual(
@@ -2832,6 +2761,46 @@ test('Codex app-server observation renders a standalone commandExecution result 
       output: '{"messages":[{"text":"ok"}]}',
       status: 'completed',
       timestamp: undefined
+    }
+  ]);
+});
+
+test('Codex commandExecution uses semantic command actions and preserves explicit empty output', () => {
+  const fixture = observationFixtureSchema.parse(emptyCommandFixture);
+  const output = fixture.page.records.map((record) => JSON.stringify(record.data)).join('\n');
+
+  expect(
+    meshAgentNeutralStreamItems({ id: 'mesh_codex0000000', provider: 'codex', output }).map((item) => ({
+      kind: item.kind,
+      text: item.text,
+      tool: item.tool
+    }))
+  ).toEqual([
+    {
+      kind: 'tool-call',
+      text: 'Tool call commandExecution <text:2>',
+      tool: {
+        callId: '<id:1>',
+        cwd: '<path:2>',
+        durationMs: 526,
+        exitCode: 0,
+        input: '<text:2>',
+        name: 'commandExecution',
+        status: 'completed'
+      }
+    },
+    {
+      kind: 'tool-result',
+      text: 'No output',
+      tool: {
+        callId: '<id:1>',
+        cwd: '<path:2>',
+        durationMs: 526,
+        exitCode: 0,
+        name: 'commandExecution',
+        output: null,
+        status: 'completed'
+      }
     }
   ]);
 });

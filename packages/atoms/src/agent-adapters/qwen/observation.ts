@@ -5,12 +5,6 @@ import type {
   ObservationRole
 } from '../shared/observation/observation-projection.ts';
 
-import { z } from 'zod';
-
-import { qwenTranscriptTool } from './tool-fields.ts';
-
-const looseRecordSchema = z.record(z.string(), z.unknown());
-
 import {
   classifyObservationActivity,
   isStreamingObservationFragment,
@@ -24,28 +18,23 @@ import {
   toolCategoryByName,
   turnEndReasonFromStopValue
 } from '../shared/observation/observation-projection.ts';
+import {
+  type QwenStreamJsonContentBlock,
+  type QwenStreamJsonLine,
+  type QwenStreamJsonResult,
+  qwenStreamJsonLineSchema
+} from './stream-json.ts';
+import { qwenTranscriptTool } from './tool-fields.ts';
 import { qwenToolRuns } from './tool-runs.ts';
 
-export type QwenObservationMessage = Record<string, unknown> & { type: string };
-type QwenTranscriptMessage = QwenObservationMessage & {
-  type: 'assistant' | 'user';
-  message?: unknown;
-  content?: unknown;
-};
-type QwenResultMessage = QwenObservationMessage & {
-  type: 'result';
-  result?: unknown;
-  response?: unknown;
-  error?: unknown;
-  is_error?: boolean;
-  permission_denials?: unknown;
-  subtype?: unknown;
-};
-type QwenStreamEventMessage = QwenObservationMessage & { type: 'stream_event'; event?: unknown };
-type QwenSystemMessage = QwenObservationMessage & { type: 'system'; subtype?: unknown; error?: unknown };
+export type QwenObservationMessage = QwenStreamJsonLine;
+type QwenTranscriptMessage = Extract<QwenObservationMessage, { type: 'assistant' | 'user' }>;
+type QwenResultMessage = QwenStreamJsonResult;
+type QwenStreamEventMessage = Extract<QwenObservationMessage, { type: 'stream_event' }>;
+type QwenSystemMessage = Extract<QwenObservationMessage, { type: 'system' }>;
 
 export function isQwenObservationMessage(record: Record<string, unknown>): record is QwenObservationMessage {
-  return typeof record.type === 'string';
+  return qwenStreamJsonLineSchema.safeParse(record).success;
 }
 
 function isQwenResultMessage(record: QwenObservationMessage): record is QwenResultMessage {
@@ -65,14 +54,12 @@ function isQwenSystemMessage(record: QwenObservationMessage): record is QwenSyst
 }
 
 function qwenResultText(record: QwenResultMessage): string {
-  const error =
-    record.error && typeof record.error === 'object' ? (record.error as Record<string, unknown>) : undefined;
-  return textValue(record.result, record.response, error?.message) ?? resultMarkerText(record);
+  return record.result ?? record.error?.message ?? resultMarkerText(record);
 }
 
 function qwenContentEvents(args: {
   id: string;
-  content: unknown;
+  content: string | QwenStreamJsonContentBlock[];
   recordIndex: number;
   providerEventType: string;
   raw: unknown;
@@ -91,29 +78,29 @@ function qwenContentEvents(args: {
   if (!Array.isArray(args.content)) return [];
   return args.content.flatMap((part, partIndex) => {
     if (!part || typeof part !== 'object' || Array.isArray(part)) return [];
-    const item = part as Record<string, unknown>;
+    const item = part;
     if (item.type === 'text') {
       return observation({
         id: `${args.id}:json:${args.recordIndex}:message:${partIndex}`,
         role: args.textRole,
-        text: textValue(item.text, item.content),
+        text: item.text,
         source: 'qwen-code-sdk',
         providerEventType: args.providerEventType,
         raw: args.raw
       });
     }
-    if (item.type === 'thinking' || item.type === 'reasoning') {
+    if (item.type === 'thinking') {
       return thinkingObservation({
         id: `${args.id}:json:${args.recordIndex}:thinking:${partIndex}`,
-        text: textValue(item.thinking, item.text, item.content),
+        text: item.thinking,
         source: 'qwen-code-sdk',
         providerEventType: String(item.type),
         raw: args.raw
       });
     }
     if (item.type === 'tool_use') {
-      const tool = textValue(item.name, item.tool) ?? 'tool';
-      const input = item.input ?? item.args ?? item.arguments;
+      const tool = item.name;
+      const input = item.input;
       const inputText = input === undefined ? '' : ` ${typeof input === 'string' ? input : JSON.stringify(input)}`;
       return observation({
         id: `${args.id}:json:${args.recordIndex}:tool:${partIndex}`,
@@ -123,7 +110,7 @@ function qwenContentEvents(args: {
         providerEventType: args.providerEventType,
         tool: {
           name: tool,
-          ...(textValue(item.id) ? { callId: textValue(item.id) } : {}),
+          callId: item.id,
           ...(input === undefined ? {} : { input })
         },
         raw: args.raw
@@ -133,11 +120,11 @@ function qwenContentEvents(args: {
       return observation({
         id: `${args.id}:json:${args.recordIndex}:tool-result:${partIndex}`,
         role: 'tool',
-        text: rawTextValue(item.content, item.output, item.result) ?? JSON.stringify(item.content ?? item),
+        text: rawTextValue(item.content) ?? JSON.stringify(item.content ?? item),
         source: 'qwen-code-sdk',
         providerEventType: args.providerEventType,
         tool: {
-          ...(textValue(item.tool_use_id) ? { callId: textValue(item.tool_use_id) } : {}),
+          callId: item.tool_use_id,
           status: item.is_error === true ? 'failed' : 'completed'
         },
         raw: args.raw
@@ -154,7 +141,7 @@ export function qwenRecordEvents(
 ): MeshAgentObservationEvent[] {
   const base = recordIndex === 0 ? id : `${id}:json:${recordIndex}`;
   if (isQwenResultMessage(record)) {
-    const subtype = textValue(record.subtype);
+    const subtype = record.subtype;
     return [
       ...observation({
         id: `${base}:result`,
@@ -174,11 +161,7 @@ export function qwenRecordEvents(
     ];
   }
   if (isQwenTranscriptMessage(record)) {
-    const message = record.message;
-    const content =
-      message && typeof message === 'object' && !Array.isArray(message)
-        ? looseRecordSchema.parse(message).content
-        : record.content;
+    const content = record.message.content;
     return qwenContentEvents({
       id,
       content,
@@ -188,40 +171,25 @@ export function qwenRecordEvents(
       textRole: record.type === 'user' ? 'user' : 'agent'
     });
   }
-  if (record.type === 'tool_result') {
-    return observation({
-      id: `${base}:tool-result`,
-      role: 'tool',
-      text: rawTextValue(record.output, record.result, record.content) ?? JSON.stringify(record),
-      source: 'qwen-code-sdk',
-      providerEventType: 'tool_result',
-      tool: {
-        ...(textValue(record.tool_use_id) ? { callId: textValue(record.tool_use_id) } : {}),
-        output: record.output ?? record.result ?? record.content,
-        status: record.is_error === true ? 'failed' : 'completed'
-      },
-      raw: record
-    });
-  }
   if (isQwenStreamEventMessage(record)) {
     const event = record.event;
     if (!event || typeof event !== 'object' || Array.isArray(event)) return [];
-    const e = looseRecordSchema.parse(event);
+    const e = event;
     const delta = e.delta;
     if (e.type === 'content_block_delta' && delta && typeof delta === 'object' && !Array.isArray(delta)) {
       const d = delta as Record<string, unknown>;
-      if (d.type === 'thinking_delta' || d.thinking !== undefined) {
+      if (d.type === 'thinking_delta') {
         return thinkingObservation({
           id: `${id}:json:${recordIndex}:thinking-delta`,
-          text: rawTextValue(d.thinking, d.text),
+          text: rawTextValue(d.thinking),
           source: 'qwen-code-sdk',
           providerEventType: 'thinking_delta',
           raw: record,
           preserveWhitespace: true
         });
       }
-      const text = rawTextValue(d.text, d.thinking, d.partial_json);
-      const role = d.type === 'input_json_delta' || d.partial_json ? 'tool' : 'agent';
+      const text = d.type === 'input_json_delta' ? rawTextValue(d.partial_json) : rawTextValue(d.text);
+      const role = d.type === 'input_json_delta' ? 'tool' : 'agent';
       return observation({
         id: `${id}:json:${recordIndex}:delta`,
         role,
@@ -257,7 +225,7 @@ export function qwenRecordEvents(
     return observation({
       id: `${id}:json:${recordIndex}:system`,
       role: 'system',
-      text: textValue(record.subtype, record.error),
+      text: record.subtype,
       source: 'qwen-code-sdk',
       providerEventType: 'system',
       raw: record

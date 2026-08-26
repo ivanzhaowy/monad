@@ -1,11 +1,12 @@
 import type { MeshAgentObservationEvent } from '@monad/protocol';
+import type { CodexAppServerThreadItem, CodexAppServerTurn, CodexAppServerTurnsPage } from '../app-server/protocol.ts';
 
 import {
   numberValue,
   observation,
   providerEpochMsTimestamp,
   recordValue,
-  textValue,
+  thinkingObservation,
   turnEndReasonFromStopValue
 } from '../../shared/observation/observation-projection.ts';
 import {
@@ -15,23 +16,48 @@ import {
   hasCodexAppServerToolOutput,
   isCodexAppServerToolLikeItem
 } from './observation-app-server-tool.ts';
-import { codexItemText } from './observation-message-group.ts';
+import { codexItemSummary, codexItemText } from './observation-message-group.ts';
 import { codexResponseItem, isCodexObservationResponseItem } from './observation-response-item.ts';
+
+const CODEX_THREAD_ITEM_TYPES = new Set<CodexAppServerThreadItem['type']>([
+  'userMessage',
+  'hookPrompt',
+  'agentMessage',
+  'plan',
+  'reasoning',
+  'commandExecution',
+  'fileChange',
+  'mcpToolCall',
+  'dynamicToolCall',
+  'collabAgentToolCall',
+  'subAgentActivity',
+  'webSearch',
+  'imageView',
+  'sleep',
+  'imageGeneration',
+  'enteredReviewMode',
+  'exitedReviewMode',
+  'contextCompaction'
+]);
+
+function isCodexAppServerThreadItem(value: unknown): value is CodexAppServerThreadItem {
+  const record = recordValue(value);
+  return (
+    typeof record?.type === 'string' && CODEX_THREAD_ITEM_TYPES.has(record.type as CodexAppServerThreadItem['type'])
+  );
+}
 
 function codexAppServerItemEvents(args: {
   createdAt?: string;
   id: string;
   record: unknown;
-  item: Record<string, unknown>;
+  item: CodexAppServerThreadItem;
   itemIndex?: number;
   recordIndex: number;
 }): MeshAgentObservationEvent[] {
-  const type = textValue(args.item.type);
+  const type = args.item.type;
   const itemIndex = args.itemIndex === undefined ? '' : `:${args.itemIndex}`;
-  const createdAt =
-    providerEpochMsTimestamp(
-      numberValue(args.item.completedAtMs, args.item.startedAtMs, args.item.createdAtMs, args.item.updatedAtMs)
-    ) ?? args.createdAt;
+  const createdAt = args.createdAt;
   if (type === 'agentMessage' || type === 'userMessage') {
     return observation({
       id: `${args.id}:json:${args.recordIndex}${itemIndex}:${type}`,
@@ -50,6 +76,17 @@ function codexAppServerItemEvents(args: {
       text: 'Context compacted',
       source: 'codex-app-server',
       providerEventType: 'contextCompaction',
+      createdAt,
+      raw: args.item
+    });
+  }
+  if (type === 'reasoning') {
+    return thinkingObservation({
+      id: `${args.id}:json:${args.recordIndex}${itemIndex}:reasoning`,
+      text: codexItemText(args.item),
+      summary: codexItemSummary(args.item),
+      source: 'codex-app-server',
+      providerEventType: 'reasoning',
       createdAt,
       raw: args.item
     });
@@ -108,15 +145,17 @@ export function codexAppServerBatchRecordEvents(
   recordIndex: number
 ): MeshAgentObservationEvent[] {
   if (!Array.isArray(record.items)) {
-    return codexAppServerItemEvents({ id, record, item: record, recordIndex });
+    return isCodexAppServerThreadItem(record)
+      ? codexAppServerItemEvents({ id, record, item: record, recordIndex })
+      : [];
   }
   if (isCodexAppServerTurn(record)) return codexAppServerTurnEvents(id, record, recordIndex);
   return record.items.flatMap((item, itemIndex) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    if (!isCodexAppServerThreadItem(item)) return [];
     return codexAppServerItemEvents({
       id,
       record,
-      item: item as Record<string, unknown>,
+      item,
       itemIndex,
       recordIndex
     });
@@ -130,30 +169,35 @@ export function codexAppServerTurnsPageRecordEvents(
 ): MeshAgentObservationEvent[] {
   const result = recordValue(record.result);
   if (!result || !Array.isArray(result.data)) return [];
+  const page = result as CodexAppServerTurnsPage;
   let itemOffset = 0;
-  return result.data.flatMap((turn, turnIndex) => {
-    if (!turn || typeof turn !== 'object' || Array.isArray(turn)) return [];
-    const turnRecord = turn as Record<string, unknown>;
-    const events = codexAppServerTurnEvents(id, turnRecord, recordIndex, itemOffset, String(turnIndex));
-    itemOffset += Array.isArray(turnRecord.items) ? turnRecord.items.length : 0;
+  return page.data.flatMap((turn, turnIndex) => {
+    if (!isCodexAppServerTurn(turn)) return [];
+    const events = codexAppServerTurnEvents(id, turn, recordIndex, itemOffset, String(turnIndex));
+    itemOffset += turn.items.length;
     return events;
   });
 }
 
-function isCodexAppServerTurn(record: Record<string, unknown>): boolean {
-  return typeof record.id === 'string' && typeof record.itemsView === 'string' && typeof record.status === 'string';
+function isCodexAppServerTurn(record: unknown): record is CodexAppServerTurn {
+  const value = recordValue(record);
+  return (
+    typeof value?.id === 'string' &&
+    typeof value.itemsView === 'string' &&
+    typeof value.status === 'string' &&
+    Array.isArray(value.items)
+  );
 }
 
 function codexAppServerTurnEvents(
   id: string,
-  turnRecord: Record<string, unknown>,
+  turnRecord: CodexAppServerTurn,
   recordIndex: number,
   itemOffset = 0,
   fallbackTurnKey = String(recordIndex)
 ): MeshAgentObservationEvent[] {
   const items = turnRecord.items;
-  if (!Array.isArray(items)) return [];
-  const turnKey = textValue(turnRecord.id, turnRecord.turnId) ?? fallbackTurnKey;
+  const turnKey = turnRecord.id || fallbackTurnKey;
   const startedAt = codexTurnTimestamp(turnRecord, 'started');
   const completedAt = codexTurnTimestamp(turnRecord, 'completed');
   return [
@@ -167,17 +211,17 @@ function codexAppServerTurnEvents(
       raw: turnRecord
     }),
     ...items.flatMap((item, itemIndex) => {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+      if (!isCodexAppServerThreadItem(item)) return [];
       return codexAppServerItemEvents({
         createdAt:
-          textValue((item as Record<string, unknown>).type) === 'userMessage'
+          item.type === 'userMessage'
             ? startedAt
-            : textValue((item as Record<string, unknown>).type) === 'agentMessage'
+            : item.type === 'agentMessage'
               ? (completedAt ?? startedAt)
               : undefined,
         id,
         record: turnRecord,
-        item: item as Record<string, unknown>,
+        item,
         itemIndex: itemOffset + itemIndex,
         recordIndex
       });
@@ -189,18 +233,13 @@ function codexAppServerTurnEvents(
       source: 'codex-app-server',
       providerEventType: 'turn-end',
       createdAt: completedAt,
-      turnEndReason: turnEndReasonFromStopValue(recordValue(turnRecord.error) ? 'error' : undefined, turnRecord.status),
+      turnEndReason: turnEndReasonFromStopValue(turnRecord.error ? 'error' : undefined, turnRecord.status),
       raw: turnRecord
     })
   ];
 }
 
-function codexTurnTimestamp(record: Record<string, unknown>, boundary: 'started' | 'completed'): string | undefined {
-  const legacyMs =
-    boundary === 'started'
-      ? numberValue(record.startedAtMs, record.createdAtMs)
-      : numberValue(record.completedAtMs, record.updatedAtMs, record.finishedAtMs);
-  if (legacyMs !== undefined) return providerEpochMsTimestamp(legacyMs);
+function codexTurnTimestamp(record: CodexAppServerTurn, boundary: 'started' | 'completed'): string | undefined {
   const seconds = numberValue(boundary === 'started' ? record.startedAt : record.completedAt);
   return seconds === undefined ? undefined : providerEpochMsTimestamp(seconds * 1000);
 }

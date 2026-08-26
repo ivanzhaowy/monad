@@ -6,23 +6,25 @@ import {
   compactJson,
   isStreamingObservationFragment,
   normalizedMcpToolOutput,
-  numberValue,
   observation,
   providerEpochSecondsTimestamp,
   providerIsoTimestamp,
   rawTextValue,
-  recordValue,
-  textValue,
   toolCategoryByName,
   turnEndReasonFromStopValue
 } from '../shared/observation/observation-projection.ts';
+import {
+  type HermesGatewayEvent,
+  type HermesObservationRecord,
+  type HermesTranscriptMessage,
+  parseHermesObservationRecord
+} from './observation-wire.ts';
 import { hermesToolRuns } from './tool-runs.ts';
 
-function roleFromHermesMessage(record: Record<string, unknown>): ObservationRole {
-  const role = textValue(record.role)?.toLowerCase();
-  if (role === 'user') return 'user';
-  if (role === 'system') return 'system';
-  if (role === 'tool' || role === 'tool_result' || role === 'toolresult') return 'tool';
+function roleFromHermesMessage(record: HermesTranscriptMessage): ObservationRole {
+  if (record.role === 'user') return 'user';
+  if (record.role === 'system') return 'system';
+  if (record.role === 'tool') return 'tool';
   return 'agent';
 }
 
@@ -40,34 +42,32 @@ function textFromContent(content: unknown): string | undefined {
   return text.trim() ? text : undefined;
 }
 
-function hermesCreatedAt(record: Record<string, unknown>): string | undefined {
-  const params = recordValue(record.params);
-  const payload = recordValue(params?.payload);
+function hermesCreatedAt(record: HermesObservationRecord): string | undefined {
+  const timestamp = record.timestamp;
   return (
-    providerIsoTimestamp(textValue(record.timestamp, params?.timestamp, payload?.timestamp)) ??
-    providerEpochSecondsTimestamp(numberValue(record.timestamp, params?.timestamp, payload?.timestamp))
+    (typeof timestamp === 'string' ? providerIsoTimestamp(timestamp) : undefined) ??
+    (typeof timestamp === 'number' ? providerEpochSecondsTimestamp(timestamp) : undefined)
   );
 }
 
-function hermesRecordIdentity(record: Record<string, unknown>, recordIndex: number): string {
-  return textValue(record.id) ?? numberValue(record.id)?.toString() ?? `index-${recordIndex}`;
+function hermesRecordIdentity(record: HermesObservationRecord, recordIndex: number): string {
+  return record.id === undefined ? `index-${recordIndex}` : String(record.id);
 }
 
 function toolCallEvents(
   id: string,
-  record: Record<string, unknown>,
+  record: HermesTranscriptMessage,
   recordIdentity: string,
   createdAt: string | undefined
 ): MeshAgentObservationEvent[] {
   const calls = Array.isArray(record.tool_calls) ? record.tool_calls : [];
   return calls.flatMap((call, callIndex) => {
     if (!call || typeof call !== 'object' || Array.isArray(call)) return [];
-    const item = call as Record<string, unknown>;
-    const fn = item.function && typeof item.function === 'object' ? (item.function as Record<string, unknown>) : {};
-    const name = textValue(item.name, item.tool_name, fn.name) ?? 'tool';
-    const rawArgs = item.input ?? item.args ?? item.arguments ?? fn.arguments;
+    const item = call;
+    const name = item.function.name;
+    const rawArgs = item.function.arguments;
     const args = rawArgs === '' ? undefined : rawArgs;
-    const callId = textValue(item.id, item.call_id, item.tool_call_id);
+    const callId = item.id;
     const argsText = args === undefined ? '' : ` ${compactJson(args) ?? String(args)}`;
     return observation({
       id: `${id}:json:${recordIdentity}:tool-call:${callIndex}`,
@@ -77,27 +77,27 @@ function toolCallEvents(
       providerEventType: 'tool_call',
       createdAt,
       tool: { name, ...(callId ? { callId } : {}), ...(args === undefined ? {} : { input: args }) },
-      rawEvents: [{ ...item, name, arguments: args, tool_call_id: callId }, record]
+      rawEvents: [item, record]
     });
   });
 }
 
 function gatewayToolEvent(
   id: string,
-  record: Record<string, unknown>,
+  params: Extract<HermesGatewayEvent['params'], { type: 'tool.start' | 'tool.complete' }>,
+  raw: unknown,
   recordIdentity: string,
   eventType: 'tool.start' | 'tool.complete',
   createdAt: string | undefined
 ): MeshAgentObservationEvent[] {
-  const params = recordValue(record.params);
-  const payload = recordValue(params?.payload) ?? {};
-  const name = textValue(payload.name) ?? 'tool';
-  const callId = textValue(payload.tool_id, payload.tool_call_id);
+  const payload = params.payload;
+  const name = payload.name;
+  const callId = payload.tool_id;
   const rawInput = payload.args ?? payload.context;
   // The gateway sends `args: ""` for a no-argument call; an empty string is not an input.
   const input = rawInput === '' ? undefined : rawInput;
-  const output = normalizedMcpToolOutput(payload.result ?? payload.result_text ?? payload.summary);
-  const durationS = numberValue(payload.duration_s);
+  const output = normalizedMcpToolOutput(payload.result);
+  const durationS = payload.duration_s;
   const detail = eventType === 'tool.start' ? input : output;
   return observation({
     id: `${id}:json:${recordIdentity}:${eventType}`,
@@ -116,7 +116,7 @@ function gatewayToolEvent(
       ...(durationS === undefined ? {} : { durationMs: Math.round(durationS * 1000) }),
       status: eventType === 'tool.start' ? 'running' : 'completed'
     },
-    rawEvents: [{ ...payload, ...(callId ? { tool_call_id: callId } : {}) }, record]
+    rawEvents: [payload, raw]
   });
 }
 
@@ -125,14 +125,14 @@ export function hermesRecordEvents(
   record: Record<string, unknown>,
   recordIndex: number
 ): MeshAgentObservationEvent[] {
-  const params = recordValue(record.params);
-  const payload = recordValue(params?.payload);
-  const eventType = textValue(params?.type);
-  const createdAt = hermesCreatedAt(record);
-  const recordIdentity = hermesRecordIdentity(record, recordIndex);
-  if (record.method === 'event' && eventType) {
-    const text = typeof payload?.text === 'string' ? payload.text : undefined;
-    switch (eventType) {
+  const parsed = parseHermesObservationRecord(record);
+  if (!parsed) return [];
+  const observationRecord = parsed.record;
+  const createdAt = hermesCreatedAt(observationRecord);
+  const recordIdentity = hermesRecordIdentity(observationRecord, recordIndex);
+  if (parsed.source === 'gateway') {
+    const gateway = parsed.record;
+    switch (gateway.params.type) {
       case 'message.start':
         return observation({
           id: `${id}:json:${recordIdentity}:turn-start`,
@@ -147,7 +147,7 @@ export function hermesRecordEvents(
         return observation({
           id: `${id}:json:${recordIdentity}:reasoning`,
           role: 'agent',
-          text,
+          text: gateway.params.payload.text,
           source: 'unknown',
           providerEventType: 'reasoning.delta',
           createdAt,
@@ -158,7 +158,7 @@ export function hermesRecordEvents(
         return observation({
           id: `${id}:json:${recordIdentity}:message`,
           role: 'agent',
-          text,
+          text: gateway.params.payload.text,
           source: 'unknown',
           providerEventType: 'message.delta',
           createdAt,
@@ -167,25 +167,25 @@ export function hermesRecordEvents(
         });
       case 'tool.start':
       case 'tool.complete':
-        return gatewayToolEvent(id, record, recordIdentity, eventType, createdAt);
+        return gatewayToolEvent(id, gateway.params, record, recordIdentity, gateway.params.type, createdAt);
       case 'message.complete':
         return observation({
           id: `${id}:json:${recordIdentity}:turn-end`,
           role: 'system',
-          text: textValue(payload?.status) ?? 'complete',
+          text: gateway.params.payload.status ?? 'complete',
           source: 'unknown',
           providerEventType: 'turn-end',
           createdAt,
-          turnEndReason: turnEndReasonFromStopValue(payload?.status, payload?.reason, payload?.stop_reason),
+          turnEndReason: turnEndReasonFromStopValue(gateway.params.payload.status),
           raw: record
         });
       default:
         return [];
     }
   }
-  if (typeof record.role !== 'string') return [];
+  const transcript = parsed.record;
 
-  const reasoningText = textValue(record.reasoning_content, record.reasoning);
+  const reasoningText = transcript.reasoning_content ?? undefined;
   const reasoning = observation({
     id: `${id}:json:${recordIdentity}:reasoning`,
     role: 'agent',
@@ -195,24 +195,21 @@ export function hermesRecordEvents(
     createdAt,
     raw: record
   });
-  const contentRole = roleFromHermesMessage(record);
+  const contentRole = roleFromHermesMessage(transcript);
   const contentText =
-    textFromContent(record.content) ??
-    (contentRole === 'tool' ? rawTextValue(record.text) : textValue(record.text, record.tool_name));
+    textFromContent(transcript.content) ?? (contentRole === 'tool' ? rawTextValue(transcript.content) : undefined);
   const content = observation({
     id: `${id}:json:${recordIdentity}:message`,
     role: contentRole,
     text: contentText,
     source: 'unknown',
-    providerEventType: record.role === 'tool' ? 'tool_result' : 'message',
+    providerEventType: transcript.role === 'tool' ? 'tool_result' : 'message',
     createdAt,
     ...(contentRole === 'tool'
       ? {
           tool: {
-            ...(textValue(record.tool_name) ? { name: textValue(record.tool_name) } : {}),
-            ...(textValue(record.tool_call_id, record.toolCallId)
-              ? { callId: textValue(record.tool_call_id, record.toolCallId) }
-              : {}),
+            ...(transcript.tool_name ? { name: transcript.tool_name } : {}),
+            ...(transcript.tool_call_id ? { callId: transcript.tool_call_id } : {}),
             // The transcript stores the result payload as the row's content; surface the
             // de-enveloped payload as the tool output so consumers never parse transport wrappers.
             ...(contentText === undefined ? {} : { output: normalizedMcpToolOutput(contentText) })
@@ -221,36 +218,43 @@ export function hermesRecordEvents(
       : {}),
     raw: record
   });
-  return [...reasoning, ...content, ...toolCallEvents(id, record, recordIdentity, createdAt)];
+  return [...reasoning, ...content, ...toolCallEvents(id, transcript, recordIdentity, createdAt)];
 }
 
 export const hermesObservationProjection = {
   classifyActivity: classifyObservationActivity,
   dedupeIdentity: (event) => {
-    const rawRecords = event.provenance.rawEvents
-      .map((raw) => recordValue(raw))
-      .filter((raw): raw is Record<string, unknown> => raw !== undefined);
-    const callId = rawRecords.map((raw) => textValue(raw.tool_call_id, raw.tool_id)).find(Boolean);
+    const parsedRecords = event.provenance.rawEvents.flatMap((raw) => {
+      const parsed = parseHermesObservationRecord(raw);
+      return parsed ? [parsed] : [];
+    });
+    const callId = parsedRecords
+      .map((parsed) =>
+        parsed.source === 'gateway'
+          ? parsed.record.params.type === 'tool.start' || parsed.record.params.type === 'tool.complete'
+            ? parsed.record.params.payload.tool_id
+            : undefined
+          : parsed.record.tool_call_id
+      )
+      .find(Boolean);
     if (callId) return callId;
-    return rawRecords.some((raw) => raw.method === 'event') ? event.id : undefined;
+    return parsedRecords.some((parsed) => parsed.source === 'gateway') ? event.id : undefined;
   },
   toolCategory: toolCategoryByName('shell', ['terminal', 'shell', 'bash', 'exec']),
   toolRuns: hermesToolRuns,
   eventEntries: (entries) =>
     entries.filter(({ record }) => {
-      if (typeof record.role === 'string') return true;
-      const params = recordValue(record.params);
-      const type = textValue(params?.type);
-      if (record.method !== 'event') return record.method !== undefined;
-      return (
-        type === 'message.start' ||
-        type === 'reasoning.delta' ||
-        type === 'message.delta' ||
-        type === 'message.complete' ||
-        type === 'tool.start' ||
-        type === 'tool.complete'
+      const parsed = parseHermesObservationRecord(record);
+      if (!parsed || parsed.source === 'transcript') return true;
+      return !['thinking.delta', 'reasoning.available', 'sessions.changed', 'session.usage'].includes(
+        parsed.record.params.type
       );
     }),
   isStreamingFragment: isStreamingObservationFragment,
-  recordProjectors: [{ parse: ({ id, record, recordIndex }) => hermesRecordEvents(id, record, recordIndex) }]
+  recordProjectors: [
+    {
+      supports: (record) => parseHermesObservationRecord(record) !== undefined,
+      parse: ({ id, record, recordIndex }) => hermesRecordEvents(id, record, recordIndex)
+    }
+  ]
 } satisfies MeshAgentObservationProjector;

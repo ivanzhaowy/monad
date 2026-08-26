@@ -5,6 +5,8 @@ export type {
   ServerRequest as CodexAppServerServerRequest
 } from '../../../../generated/codex-app-server/ts/index.ts';
 export type {
+  ThreadItem as CodexAppServerThreadItem,
   ThreadReadResponse as CodexAppServerThreadReadResponse,
+  Turn as CodexAppServerTurn,
   TurnsPage as CodexAppServerTurnsPage
 } from '../../../../generated/codex-app-server/ts/v2/index.ts';

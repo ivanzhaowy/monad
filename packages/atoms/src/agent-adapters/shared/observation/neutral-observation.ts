@@ -66,7 +66,7 @@ function neutralTool(
   if (kind === 'tool-call') {
     return declared.input === undefined ? { name, ...metadata } : { name, input: declared.input, ...metadata };
   }
-  const output = declared.output ?? event.text;
+  const output = Object.hasOwn(declared, 'output') ? declared.output : event.text;
   return {
     name,
     ...(declared.input === undefined ? {} : { input: declared.input }),

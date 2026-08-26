@@ -9,12 +9,10 @@ import {
   isStreamingObservationFragment,
   observation,
   providerIsoTimestamp,
-  rawTextValue,
-  textValue,
-  thinkingObservation,
   toolCategoryByName,
   turnEndReasonFromStopValue
 } from '../shared/observation/observation-projection.ts';
+import { type GeminiStreamJsonEvent, geminiStreamJsonEventSchema } from './stream-json.ts';
 import { geminiToolRuns } from './tool-runs.ts';
 
 export function geminiRecordEvents(
@@ -22,33 +20,24 @@ export function geminiRecordEvents(
   record: Record<string, unknown>,
   recordIndex: number
 ): MeshAgentObservationEvent[] {
-  const type = record.type;
-  const createdAt = providerIsoTimestamp(textValue(record.timestamp));
-  if (type === 'message') {
+  const parsed = geminiStreamJsonEventSchema.safeParse(record);
+  if (!parsed.success) return [];
+  const event: GeminiStreamJsonEvent = parsed.data;
+  const createdAt = providerIsoTimestamp(event.timestamp);
+  if (event.type === 'message') {
     return observation({
       id: `${id}:json:${recordIndex}:message`,
-      role: 'agent',
-      text: textValue(record.text, record.content, record.delta, record.message),
+      role: event.role === 'user' ? 'user' : 'agent',
+      text: event.content,
       source: 'gemini-cli',
       providerEventType: 'message',
       createdAt,
       raw: record
     });
   }
-  if (type === 'thinking' || type === 'reasoning' || type === 'thought') {
-    return thinkingObservation({
-      id: `${id}:json:${recordIndex}:thinking`,
-      text: textValue(record.thinking, record.reasoning, record.thought, record.text, record.content, record.delta),
-      source: 'gemini-cli',
-      providerEventType: String(type),
-      createdAt,
-      raw: record,
-      preserveWhitespace: type === 'thinking' && record.delta !== undefined
-    });
-  }
-  if (type === 'tool_use') {
-    const tool = textValue(record.name, record.tool) ?? 'tool';
-    const input = record.args ?? record.arguments ?? record.input;
+  if (event.type === 'tool_use') {
+    const tool = event.tool_name ?? 'tool';
+    const input = event.parameters;
     const inputText = input === undefined ? '' : ` ${typeof input === 'string' ? input : JSON.stringify(input)}`;
     return observation({
       id: `${id}:json:${recordIndex}:tool-use`,
@@ -59,40 +48,35 @@ export function geminiRecordEvents(
       createdAt,
       tool: {
         name: tool,
-        ...(textValue(record.callId, record.call_id, record.id)
-          ? { callId: textValue(record.callId, record.call_id, record.id) }
-          : {}),
+        ...(event.tool_id === undefined ? {} : { callId: String(event.tool_id) }),
         ...(input === undefined ? {} : { input }),
-        ...(textValue(record.status) ? { status: textValue(record.status) } : {})
+        status: 'running'
       },
       raw: record
     });
   }
-  if (type === 'tool_result') {
-    const output = record.output ?? record.result ?? record.content;
+  if (event.type === 'tool_result') {
+    const output = event.output ?? event.error?.message;
     return observation({
       id: `${id}:json:${recordIndex}:tool-result`,
       role: 'tool',
-      text: rawTextValue(record.output, record.result, record.content) ?? JSON.stringify(record),
+      text: output,
       source: 'gemini-cli',
       providerEventType: 'tool_result',
       createdAt,
       tool: {
-        ...(textValue(record.name, record.tool) ? { name: textValue(record.name, record.tool) } : {}),
-        ...(textValue(record.callId, record.call_id, record.id)
-          ? { callId: textValue(record.callId, record.call_id, record.id) }
-          : {}),
+        ...(event.tool_id === undefined ? {} : { callId: String(event.tool_id) }),
         ...(output === undefined ? {} : { output }),
-        status: record.error != null || record.isError === true ? 'failed' : 'completed'
+        status: event.status === 'error' ? 'failed' : 'completed'
       },
       raw: record
     });
   }
-  if (type === 'error') {
+  if (event.type === 'error') {
     return observation({
       id: `${id}:json:${recordIndex}:error`,
       role: 'system',
-      text: textValue(record.message, record.error) ?? JSON.stringify(record),
+      text: event.message,
       source: 'gemini-cli',
       providerEventType: 'error',
       createdAt,
@@ -100,15 +84,15 @@ export function geminiRecordEvents(
       raw: record
     });
   }
-  if (type === 'result') {
+  if (event.type === 'result') {
     return observation({
       id: `${id}:json:${recordIndex}:result`,
-      role: 'agent',
-      text: textValue(record.response, record.result, record.text),
+      role: event.status === 'error' ? 'system' : 'agent',
+      text: event.error?.message,
       source: 'gemini-cli',
       providerEventType: 'result',
       createdAt,
-      turnEndReason: turnEndReasonFromStopValue(record.subtype, record.stop_reason, record.status),
+      turnEndReason: turnEndReasonFromStopValue(event.status),
       raw: record
     });
   }
@@ -116,8 +100,9 @@ export function geminiRecordEvents(
 }
 
 function assistantMessageText(record: Record<string, unknown>): string | undefined {
-  return record.type === 'message' && record.role === 'assistant' && typeof record.content === 'string'
-    ? record.content
+  const parsed = geminiStreamJsonEventSchema.safeParse(record);
+  return parsed.success && parsed.data.type === 'message' && parsed.data.role === 'assistant'
+    ? parsed.data.content
     : undefined;
 }
 
@@ -156,7 +141,7 @@ function geminiHistoryEntries(entries: MeshAgentObservationJsonRecordEntry[]): M
     }
 
     if (entry.record.type === 'init') continue;
-    if (entry.record.type === 'result' && !textValue(entry.record.response, entry.record.result, entry.record.text)) {
+    if (entry.record.type === 'result') {
       flushAssistant();
       continue;
     }

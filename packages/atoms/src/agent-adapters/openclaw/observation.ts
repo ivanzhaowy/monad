@@ -10,16 +10,18 @@ import {
   classifyObservationActivity,
   isStreamingObservationFragment,
   normalizedMcpToolOutput,
-  numberValue,
   observation,
   providerEpochMsTimestamp,
   providerIsoTimestamp,
   rawTextValue,
-  recordValue,
-  textValue,
   toolCategoryByName,
   turnEndReasonFromStopValue
 } from '../shared/observation/observation-projection.ts';
+import {
+  type OpenClawContent,
+  type OpenClawTranscriptMessage,
+  parseOpenClawObservationRecord
+} from './observation-wire.ts';
 import { pairOpenClawToolRuns } from './tool-runs.ts';
 
 type OpenClawMessageGroup = {
@@ -27,38 +29,15 @@ type OpenClawMessageGroup = {
   deltas: string[];
   assistantText?: string;
   finalText?: string;
-  finalContent?: Record<string, unknown>[];
+  finalContent?: OpenClawContent[];
   createdAt?: string;
   raw: Record<string, unknown>[];
 };
 
-function openClawCreatedAt(
-  record: Record<string, unknown>,
-  providerMessage?: Record<string, unknown>
-): string | undefined {
-  const payload = recordValue(record.payload);
-  const data = recordValue(payload?.data);
+function openClawCreatedAt(timestamp: string | number | undefined): string | undefined {
   return (
-    providerIsoTimestamp(
-      textValue(
-        record.timestamp,
-        providerMessage?.timestamp,
-        payload?.timestamp,
-        payload?.ts,
-        data?.timestamp,
-        data?.ts
-      )
-    ) ??
-    providerEpochMsTimestamp(
-      numberValue(
-        providerMessage?.timestamp,
-        record.timestamp,
-        payload?.timestamp,
-        payload?.ts,
-        data?.timestamp,
-        data?.ts
-      )
-    )
+    (typeof timestamp === 'string' ? providerIsoTimestamp(timestamp) : undefined) ??
+    (typeof timestamp === 'number' ? providerEpochMsTimestamp(timestamp) : undefined)
   );
 }
 
@@ -75,19 +54,14 @@ function textFromContent(content: unknown): string | undefined {
   return text.trim() ? text : undefined;
 }
 
-function recordContent(content: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(content)) return [];
-  return content.flatMap((part) => {
-    const item = recordValue(part);
-    return item ? [item] : [];
-  });
+function recordContent(content: OpenClawTranscriptMessage['content']): OpenClawContent[] {
+  return Array.isArray(content) ? content : [];
 }
 
-function roleFromOpenClawMessage(record: Record<string, unknown>): ObservationRole {
-  const role = textValue(record.role)?.toLowerCase();
-  if (role === 'user') return 'user';
-  if (role === 'system') return 'system';
-  if (role === 'tool' || role === 'toolresult' || role === 'tool_result') return 'tool';
+function roleFromOpenClawMessage(record: OpenClawTranscriptMessage): ObservationRole {
+  if (record.role === 'user') return 'user';
+  if (record.role === 'system') return 'system';
+  if (record.role === 'toolResult') return 'tool';
   return 'agent';
 }
 
@@ -96,12 +70,14 @@ export function openClawRecordEvents(
   record: Record<string, unknown>,
   recordIndex: number
 ): MeshAgentObservationEvent[] {
-  const payload = recordValue(record.payload);
-  const data = recordValue(payload?.data);
-  const createdAt = openClawCreatedAt(record);
-  if (record.type === 'event' && record.event === 'agent') {
-    const stream = textValue(payload?.stream);
-    const phase = textValue(data?.phase);
+  const parsed = parseOpenClawObservationRecord(record);
+  if (!parsed) return [];
+  if (parsed.source === 'agent') {
+    const payload = parsed.record.payload;
+    const data = payload.data;
+    const createdAt = openClawCreatedAt(payload.ts);
+    const stream = payload.stream;
+    const phase = data.phase;
     if (stream === 'lifecycle' && phase === 'start') {
       return observation({
         id: `${id}:json:${recordIndex}:turn-start`,
@@ -117,24 +93,24 @@ export function openClawRecordEvents(
       return observation({
         id: `${id}:json:${recordIndex}:turn-end`,
         role: 'system',
-        text: textValue(data?.error) ?? (phase === 'end' ? 'complete' : phase),
+        text: data.error ?? (phase === 'end' ? 'complete' : phase),
         source: 'unknown',
         providerEventType: 'turn-end',
         createdAt,
-        turnEndReason: turnEndReasonFromStopValue(data?.status, data?.reason, data?.stopReason),
+        turnEndReason: turnEndReasonFromStopValue(data.status, phase),
         raw: record
       });
     }
     // Tool activity travels on the `item` stream (`kind:'tool'`, phase start/end) with the SAME
     // toolCallId the transcript's toolCall blocks carry — this is the only live tool signal the
     // gateway emits; `chat final` content strips its toolCall blocks.
-    if (stream === 'item' && textValue(data?.kind) === 'tool') {
-      const phase = textValue(data?.phase);
-      const name = textValue(data?.name) ?? 'tool';
-      const callId = textValue(data?.toolCallId, data?.itemId);
-      const title = textValue(data?.title) ?? name;
-      const startedAt = numberValue(data?.startedAt);
-      const endedAt = numberValue(data?.endedAt);
+    if (stream === 'item' && data.kind === 'tool') {
+      const phase = data.phase;
+      const name = data.name ?? 'tool';
+      const callId = data.toolCallId;
+      const title = data.title ?? name;
+      const startedAt = data.startedAt;
+      const endedAt = data.endedAt;
       if (phase === 'start') {
         return observation({
           id: `${id}:json:${recordIndex}:tool-call`,
@@ -147,13 +123,13 @@ export function openClawRecordEvents(
           tool: {
             name,
             ...(callId ? { callId } : {}),
-            status: textValue(data?.status) ?? 'running'
+            status: data.status ?? 'running'
           },
           raw: record
         });
       }
       if (phase === 'end') {
-        const error = textValue(data?.error);
+        const error = data.error;
         return observation({
           id: `${id}:json:${recordIndex}:tool-result`,
           role: 'tool',
@@ -165,7 +141,7 @@ export function openClawRecordEvents(
           tool: {
             name,
             ...(callId ? { callId } : {}),
-            status: textValue(data?.status) ?? (error ? 'failed' : 'completed'),
+            status: data.status ?? (error ? 'failed' : 'completed'),
             ...(error === undefined ? {} : { output: error }),
             ...(startedAt !== undefined && endedAt !== undefined && endedAt >= startedAt
               ? { durationMs: endedAt - startedAt }
@@ -180,7 +156,7 @@ export function openClawRecordEvents(
       return observation({
         id: `${id}:json:${recordIndex}:reasoning`,
         role: 'agent',
-        text: typeof data?.delta === 'string' ? data.delta : textValue(data?.text),
+        text: data.delta ?? data.text,
         source: 'unknown',
         providerEventType: `${stream}.delta`,
         createdAt,
@@ -190,12 +166,12 @@ export function openClawRecordEvents(
     }
     return [];
   }
-  const providerMessage = recordValue(record.message) ?? record;
-  if (typeof providerMessage.role !== 'string') return [];
-  const messageCreatedAt = openClawCreatedAt(record, providerMessage);
+  if (parsed.source === 'chat') return [];
+  const providerMessage = parsed.source === 'transcript-envelope' ? parsed.record.message : parsed.record;
+  const recordTimestamp = parsed.source === 'transcript-envelope' ? parsed.record.timestamp : undefined;
+  const messageCreatedAt = openClawCreatedAt(recordTimestamp ?? providerMessage.timestamp);
   const content = recordContent(providerMessage.content);
-  const providerRole = providerMessage.role.toLowerCase();
-  if (providerRole === 'toolresult' || providerRole === 'tool_result') {
+  if (providerMessage.role === 'toolResult') {
     return observation({
       id: `${id}:json:${recordIndex}:tool-result`,
       role: 'tool',
@@ -204,10 +180,8 @@ export function openClawRecordEvents(
       providerEventType: 'tool_result',
       createdAt: messageCreatedAt,
       tool: {
-        ...(textValue(providerMessage.name, providerMessage.toolName)
-          ? { name: textValue(providerMessage.name, providerMessage.toolName) }
-          : {}),
-        ...(textValue(providerMessage.toolCallId) ? { callId: textValue(providerMessage.toolCallId) } : {}),
+        ...(providerMessage.toolName ? { name: providerMessage.toolName } : {}),
+        ...(providerMessage.toolCallId ? { callId: providerMessage.toolCallId } : {}),
         ...(providerMessage.content === undefined
           ? {}
           : { output: normalizedMcpToolOutput(textFromContent(providerMessage.content) ?? providerMessage.content) }),
@@ -217,14 +191,14 @@ export function openClawRecordEvents(
     });
   }
   const reasoningText = content
-    .map((item) =>
-      item.type === 'reasoning' || item.type === 'thinking' ? (textValue(item.text, item.thinking) ?? '') : ''
-    )
+    .map((item) => (item.type === 'reasoning' ? item.text : item.type === 'thinking' ? item.thinking : ''))
     .join('');
   const toolCalls = content.flatMap((item, partIndex) => {
-    if (item.type !== 'toolCall' && item.type !== 'tool_call') return [];
-    const name = textValue(item.name) ?? 'tool';
-    const input = item.arguments ?? item.input;
+    if (item.type !== 'toolCall') return [];
+    const name = item.name;
+    const input = item.arguments;
+    const callId =
+      typeof item.id === 'string' ? item.id : typeof item.toolCallId === 'string' ? item.toolCallId : undefined;
     return observation({
       id: `${id}:json:${recordIndex}:tool-call:${partIndex}`,
       role: 'tool',
@@ -234,7 +208,7 @@ export function openClawRecordEvents(
       createdAt: messageCreatedAt,
       tool: {
         name,
-        ...(textValue(item.toolCallId, item.id) ? { callId: textValue(item.toolCallId, item.id) } : {}),
+        callId,
         ...(input === undefined ? {} : { input })
       },
       raw: item
@@ -252,7 +226,7 @@ export function openClawRecordEvents(
   const message = observation({
     id: `${id}:json:${recordIndex}:message`,
     role: roleFromOpenClawMessage(providerMessage),
-    text: textFromContent(providerMessage.content) ?? textValue(providerMessage.text),
+    text: textFromContent(providerMessage.content) ?? providerMessage.text,
     source: 'unknown',
     providerEventType: 'message',
     createdAt: messageCreatedAt,
@@ -264,13 +238,12 @@ export function openClawRecordEvents(
 function openClawMessageGroup(
   record: Record<string, unknown>
 ): { key: string; state: OpenClawMessageGroup } | undefined {
-  if (record.type !== 'event') return undefined;
-  const payload = recordValue(record.payload);
-  if (record.event !== 'chat' && !(record.event === 'agent' && textValue(payload?.stream) === 'assistant')) {
+  const parsed = parseOpenClawObservationRecord(record);
+  if (!parsed || (parsed.source !== 'agent' && parsed.source !== 'chat')) return undefined;
+  if (parsed.source === 'agent' && parsed.record.payload.stream !== 'assistant') {
     return undefined;
   }
-  const key = textValue(payload?.runId);
-  if (!key) return undefined;
+  const key = parsed.record.payload.runId;
   return { key, state: { key, deltas: [], raw: [] } };
 }
 
@@ -294,24 +267,18 @@ export const openClawObservationProjection = {
   toolRuns: openClawToolRuns,
   eventEntries: (entries: MeshAgentObservationJsonRecordEntry[], context?: { providerSessionRef?: string }) =>
     entries.filter(({ record }) => {
-      if (typeof record.role === 'string' || typeof recordValue(record.message)?.role === 'string') return true;
-      if (record.type !== 'event') return record.type !== 'res' && record.type !== 'req';
-      const payload = recordValue(record.payload);
-      const sessionKey = textValue(payload?.sessionKey);
+      const parsed = parseOpenClawObservationRecord(record);
+      if (!parsed) return true;
+      if (parsed.source === 'transcript' || parsed.source === 'transcript-envelope') return true;
+      const sessionKey = parsed.record.payload.sessionKey;
       if (context?.providerSessionRef && sessionKey && sessionKey !== context.providerSessionRef) return false;
-      if (record.event === 'chat') {
-        return payload?.state === 'delta' || payload?.state === 'final' || payload?.state === 'error';
+      if (parsed.source === 'chat') {
+        const payload = parsed.record.payload;
+        return payload.state === 'delta' || payload.state === 'final' || payload.state === 'error';
       }
-      if (record.event !== 'agent') {
-        return (
-          record.event !== 'connect.challenge' &&
-          record.event !== 'health' &&
-          record.event !== 'presence' &&
-          record.event !== 'tick'
-        );
-      }
-      const stream = textValue(payload?.stream);
-      const phase = textValue(recordValue(payload?.data)?.phase);
+      const payload = parsed.record.payload;
+      const stream = payload.stream;
+      const phase = payload.data.phase;
       if (
         (stream === 'lifecycle' &&
           (phase === 'start' || phase === 'end' || phase === 'error' || phase === 'aborted')) ||
@@ -320,8 +287,8 @@ export const openClawObservationProjection = {
         stream === 'assistant'
       )
         return true;
-      if (stream === 'item') return textValue(recordValue(payload?.data)?.kind) === 'tool';
-      return stream !== 'assistant' && stream !== 'lifecycle';
+      if (stream === 'item') return payload.data.kind === 'tool';
+      return false;
     }),
   isStreamingFragment: isStreamingObservationFragment,
   mergeStreamingRun: (events: MeshAgentObservationEvent[]) => {
@@ -347,19 +314,23 @@ export const openClawObservationProjection = {
   messageGroup: {
     append(group, entry) {
       const state = group as OpenClawMessageGroup;
-      const payload = recordValue(entry.record.payload);
-      const data = recordValue(payload?.data);
+      const parsed = parseOpenClawObservationRecord(entry.record);
+      if (!parsed || (parsed.source !== 'agent' && parsed.source !== 'chat')) return;
       state.raw.push(entry.record);
-      state.createdAt = openClawCreatedAt(entry.record, recordValue(payload?.message)) ?? state.createdAt;
-      if (entry.record.event === 'agent' && textValue(payload?.stream) === 'assistant') {
-        if (typeof data?.text === 'string') state.assistantText = data.text;
-        else if (typeof data?.delta === 'string') state.deltas.push(data.delta);
+      if (parsed.source === 'agent') {
+        const payload = parsed.record.payload;
+        state.createdAt = openClawCreatedAt(payload.ts) ?? state.createdAt;
+        if (payload.stream !== 'assistant') return;
+        if (payload.data.text) state.assistantText = payload.data.text;
+        else if (payload.data.delta) state.deltas.push(payload.data.delta);
+        return;
       }
-      if (payload?.state === 'delta' && typeof payload.deltaText === 'string') state.deltas.push(payload.deltaText);
-      if (payload?.state === 'final' || payload?.state === 'error') {
-        const message = recordValue(payload.message);
-        state.finalText = textFromContent(message?.content) ?? textValue(payload.errorMessage);
-        state.finalContent = recordContent(message?.content);
+      const payload = parsed.record.payload;
+      state.createdAt = openClawCreatedAt(payload.message?.timestamp ?? payload.ts) ?? state.createdAt;
+      if (payload.state === 'delta' && payload.deltaText) state.deltas.push(payload.deltaText);
+      if (payload.state === 'final' || payload.state === 'error') {
+        state.finalText = textFromContent(payload.message?.content) ?? payload.errorMessage;
+        state.finalContent = recordContent(payload.message?.content);
       }
     },
     create(record) {
@@ -373,9 +344,7 @@ export const openClawObservationProjection = {
       // folded in, i.e. "loading earlier events" back-filled the NEWEST turn's cards.
       const content = state.finalContent ?? [];
       const thinkingText = content
-        .map((item) =>
-          item.type === 'reasoning' || item.type === 'thinking' ? (textValue(item.text, item.thinking) ?? '') : ''
-        )
+        .map((item) => (item.type === 'reasoning' ? item.text : item.type === 'thinking' ? item.thinking : ''))
         .join('');
       const reasoning = thinkingText
         ? observation({
@@ -390,9 +359,11 @@ export const openClawObservationProjection = {
           })
         : [];
       const toolCalls = content.flatMap((item, partIndex) => {
-        if (item.type !== 'toolCall' && item.type !== 'tool_call') return [];
-        const name = textValue(item.name) ?? 'tool';
-        const input = item.arguments ?? item.input;
+        if (item.type !== 'toolCall') return [];
+        const name = item.name;
+        const input = item.arguments;
+        const callId =
+          typeof item.id === 'string' ? item.id : typeof item.toolCallId === 'string' ? item.toolCallId : undefined;
         return observation({
           id: `${id}:chat:${state.key}:tool-call:${partIndex}`,
           role: 'tool' as const,
@@ -402,7 +373,7 @@ export const openClawObservationProjection = {
           createdAt: state.createdAt,
           tool: {
             name,
-            ...(textValue(item.toolCallId, item.id) ? { callId: textValue(item.toolCallId, item.id) } : {}),
+            callId,
             ...(input === undefined ? {} : { input })
           },
           raw: item
@@ -421,5 +392,10 @@ export const openClawObservationProjection = {
       return [...reasoning, ...toolCalls, ...message];
     }
   },
-  recordProjectors: [{ parse: ({ id, record, recordIndex }) => openClawRecordEvents(id, record, recordIndex) }]
+  recordProjectors: [
+    {
+      supports: (record) => parseOpenClawObservationRecord(record) !== undefined,
+      parse: ({ id, record, recordIndex }) => openClawRecordEvents(id, record, recordIndex)
+    }
+  ]
 } satisfies MeshAgentObservationProjector;

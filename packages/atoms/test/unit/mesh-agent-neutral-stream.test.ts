@@ -69,7 +69,7 @@ test('a codex command-output delta keeps the item id that pairs it with its call
   ]);
 });
 
-test('a gemini tool result that reports no error settles as completed', () => {
+test('a Gemini tool result uses the SDK status and error contract', () => {
   const statusFor = (record: Record<string, unknown>) =>
     meshAgentNeutralStreamItems({
       id: 'g',
@@ -77,9 +77,9 @@ test('a gemini tool result that reports no error settles as completed', () => {
       output: JSON.stringify({ type: 'tool_result', output: 'ok', ...record })
     })[0]?.tool?.status;
 
-  expect([statusFor({ error: null }), statusFor({}), statusFor({ error: 'permission denied' })]).toEqual([
-    'completed',
-    'completed',
-    'failed'
-  ]);
+  expect([
+    statusFor({ status: 'success' }),
+    statusFor({}),
+    statusFor({ status: 'error', error: { message: 'permission denied' } })
+  ]).toEqual(['completed', 'completed', 'failed']);
 });

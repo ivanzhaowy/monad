@@ -74,6 +74,33 @@ export const clarifyMessageDataSchema = z.object({
 });
 export type ClarifyMessageData = z.infer<typeof clarifyMessageDataSchema>;
 
+export const toolCallMessageDataSchema = z
+  .object({
+    toolCallId: z.string().min(1),
+    toolName: z.string().min(1),
+    input: z.unknown(),
+    providerExecuted: z.boolean().optional()
+  })
+  .passthrough();
+export type ToolCallMessageData = z.infer<typeof toolCallMessageDataSchema>;
+
+const currentToolResultMessageDataSchema = z
+  .object({
+    toolCallId: z.string().min(1),
+    toolName: z.string().min(1),
+    output: z.string(),
+    ok: z.boolean().optional()
+  })
+  .passthrough();
+
+const legacyToolResultMessageDataSchema = currentToolResultMessageDataSchema.omit({ toolName: true });
+
+export const toolResultMessageDataSchema = z.union([
+  currentToolResultMessageDataSchema,
+  legacyToolResultMessageDataSchema
+]);
+export type ToolResultMessageData = z.infer<typeof toolResultMessageDataSchema>;
+
 export const BUILTIN_MESSAGE_TYPES: Record<string, MessageTypeDescriptor> = Object.freeze({
   text: { type: 'text', dataSchema: z.unknown(), fallbacks: ['text'], includeInContext: true, replyable: true },
   markdown: {
@@ -87,14 +114,14 @@ export const BUILTIN_MESSAGE_TYPES: Record<string, MessageTypeDescriptor> = Obje
   // ToolStepView (not the registry/MessageBody path), so via pickRepresentation they degrade to text.
   tool_call: {
     type: 'tool_call',
-    dataSchema: z.unknown(),
+    dataSchema: toolCallMessageDataSchema,
     fallbacks: ['text'],
     includeInContext: true,
     replyable: false
   },
   tool_result: {
     type: 'tool_result',
-    dataSchema: z.unknown(),
+    dataSchema: toolResultMessageDataSchema,
     fallbacks: ['text'],
     includeInContext: true,
     replyable: false

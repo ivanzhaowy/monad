@@ -90,6 +90,16 @@ test('the shell card projection normalizes provider command inputs and result me
     provider: 'codex',
     type: 'command_execution'
   });
+  expect(shellToolView(call, { ...result, tool: { ...result.tool, output: null } }, 'codex')).toEqual({
+    command: 'bun test',
+    cwd: '/workspace',
+    durationMs: 420,
+    exitCode: 0,
+    output: 'No output',
+    provider: 'codex',
+    status: 'completed',
+    type: 'command_execution'
+  });
 });
 
 test('the Claude shell card uses the Shell title and follows it with the description summary', () => {

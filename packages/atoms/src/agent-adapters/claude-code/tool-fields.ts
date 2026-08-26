@@ -13,7 +13,7 @@ export function claudeCodeTranscriptTool(
     .filter((value): value is Record<string, unknown> => value !== undefined);
   const content = rawRecords.flatMap((record) => {
     const message = recordValue(record.message);
-    return Array.isArray(message?.content) ? message.content : Array.isArray(record.content) ? record.content : [];
+    return Array.isArray(message?.content) ? message.content : [];
   });
   const parts = content
     .map((part) => recordValue(part))
@@ -32,7 +32,7 @@ export function claudeCodeTranscriptTool(
   const partialInput = partialInputJson ? parseStreamingJson(partialInputJson) : undefined;
   const input = transcriptToolUse?.input ?? partialInput ?? streamToolUse?.input;
   const name = textValue(toolUse?.name);
-  const callId = textValue(toolUse?.id, toolResult?.tool_use_id, toolResult?.id);
+  const callId = textValue(toolUse?.id, toolResult?.tool_use_id);
   const tool: MeshAgentObservationTool = {
     ...(name ? { name } : {}),
     ...(callId ? { callId } : {}),
@@ -41,9 +41,9 @@ export function claudeCodeTranscriptTool(
     // neutral projection falls back to it. Declaring the raw parts here would change what renders.
     ...(kind === 'tool-result' && toolResult !== undefined
       ? {
-          ...((toolResult.output ?? toolResult.result) === undefined
-            ? {}
-            : { output: toolResult.output ?? toolResult.result }),
+          ...(toolResult.type === 'tool_result' && toolResult.output !== undefined
+            ? { output: toolResult.output }
+            : {}),
           status: toolResult.is_error === true ? ('failed' as const) : ('completed' as const)
         }
       : {})

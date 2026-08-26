@@ -74,7 +74,7 @@ test('a projected tool name preserves words and stops at a structured payload', 
   ]).toEqual(['code graph   helper', 'code graph', 'Search', 'tool']);
 });
 
-test('a tool result carries the adapter output, and falls back to the rendered text without one', () => {
+test('a tool result preserves declared output values, and falls back to rendered text only without one', () => {
   const declared = toAgentObservationEvent(
     event({
       role: 'tool',
@@ -92,8 +92,18 @@ test('a tool result carries the adapter output, and falls back to the rendered t
       provenance: { rawEvents: [{}] }
     })
   );
-  expect([declared?.tool, undeclared?.tool]).toEqual([
+  const declaredEmpty = toAgentObservationEvent(
+    event({
+      role: 'tool',
+      providerEventType: 'function_call_output',
+      text: 'raw fallback',
+      tool: { name: 'bash', output: null, status: 'completed' },
+      provenance: { rawEvents: [{}] }
+    })
+  );
+  expect([declared?.tool, declaredEmpty?.tool, undeclared?.tool]).toEqual([
     { name: 'bash', output: { stdout: 'ok' }, status: 'completed' },
+    { name: 'bash', output: null, status: 'completed' },
     { name: 'bash', output: 'Tool call bash' }
   ]);
 });

@@ -7,19 +7,19 @@ import {
   observation,
   turnEndReasonFromStopValue
 } from '../shared/observation/observation-projection.ts';
+import { antigravityStreamJsonEventSchema } from './stream-json.ts';
 
 export function antigravityRecordEvents(
   id: string,
   record: Record<string, unknown>,
   recordIndex: number
 ): MeshAgentObservationEvent[] {
-  if (record.event === 'step_update') {
-    const step =
-      record.step_update && typeof record.step_update === 'object' && !Array.isArray(record.step_update)
-        ? (record.step_update as Record<string, unknown>)
-        : undefined;
-    if (!step) return [];
-    const stepType = typeof step.step_type === 'string' ? step.step_type : 'step_update';
+  const parsed = antigravityStreamJsonEventSchema.safeParse(record);
+  if (!parsed.success) return [];
+  const event = parsed.data;
+  if (event.event === 'step_update') {
+    const step = event.step_update;
+    const stepType = step.step_type;
     const text =
       typeof step.text_delta === 'string'
         ? step.text_delta
@@ -38,11 +38,8 @@ export function antigravityRecordEvents(
       preserveWhitespace: stepType === 'agent_response'
     });
   }
-  if (record.event === 'result') {
-    const result =
-      record.result && typeof record.result === 'object' && !Array.isArray(record.result)
-        ? (record.result as Record<string, unknown>)
-        : undefined;
+  if (event.event === 'result') {
+    const result = event.result;
     const text =
       typeof result?.response === 'string' && result.response
         ? result.response
@@ -51,11 +48,11 @@ export function antigravityRecordEvents(
           : undefined;
     return observation({
       id: `${id}:json:${recordIndex}:result`,
-      role: result?.status === 'SUCCESS' ? 'agent' : 'system',
+      role: result.status === 'SUCCESS' ? 'agent' : 'system',
       text,
       source: 'antigravity-cli',
       providerEventType: 'result',
-      turnEndReason: turnEndReasonFromStopValue(result?.status),
+      turnEndReason: turnEndReasonFromStopValue(result.status),
       raw: record
     });
   }

@@ -33,7 +33,11 @@ export function shellToolView(
   if (call.tool?.category !== 'shell') return null;
   const view = commandToolView(call, result ?? call, provider);
   if (!view?.command) return null;
+  const t = workplaceExperienceT();
   const summary = claudeShellSummary(call, provider);
+  const resultOutput = result?.tool?.output;
+  const output =
+    view.output ?? (resultOutput === '' || resultOutput === null ? t('web.workplace.shell.noOutput') : undefined);
   return {
     command: view.command,
     provider: view.provider,
@@ -42,7 +46,7 @@ export function shellToolView(
     ...(view.cwd === undefined ? {} : { cwd: view.cwd }),
     ...(view.durationMs === undefined ? {} : { durationMs: view.durationMs }),
     ...(view.exitCode === undefined ? {} : { exitCode: view.exitCode }),
-    ...(view.output === undefined ? {} : { output: view.output }),
+    ...(output === undefined ? {} : { output }),
     ...(view.status === undefined ? {} : { status: view.status })
   };
 }

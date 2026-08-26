@@ -1,0 +1,30 @@
+{
+  "provider": "codex",
+  "page": {
+    "records": [
+      {
+        "data": {
+          "method": "item/completed",
+          "params": {
+            "item": {
+              "type": "commandExecution",
+              "id": "<id:1>",
+              "pluginId": null,
+              "scriptPath": null,
+              "command": "<path:1>",
+              "cwd": "<path:2>",
+              "processId": "<id:2>",
+              "source": "<text:1>",
+              "status": "completed",
+              "commandActions": [{ "type": "unknown", "command": "<text:2>" }],
+              "aggregatedOutput": null,
+              "exitCode": 0,
+              "durationMs": 526
+            }
+          }
+        }
+      }
+    ],
+    "coverage": "exact"
+  }
+}

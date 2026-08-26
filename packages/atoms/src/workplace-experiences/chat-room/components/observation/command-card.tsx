@@ -21,7 +21,12 @@ export function commandToolView(
   const command = standaloneResult
     ? structuredText(result.tool?.input)
     : (shellCommand ?? structuredText(call.tool?.input ?? result.tool?.input) ?? toolCallTextInput(call.text));
-  const output = standaloneCall ? undefined : (structuredOutputText(result.tool?.output) ?? result.text);
+  const hasStructuredOutput = result.tool?.output !== undefined;
+  const output = standaloneCall
+    ? undefined
+    : hasStructuredOutput
+      ? structuredOutputText(result.tool?.output)
+      : result.text;
   const jsonOutput = output ? jsonCodeText(output) : null;
   return {
     type: name,

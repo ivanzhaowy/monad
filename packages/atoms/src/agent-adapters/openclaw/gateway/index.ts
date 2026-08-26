@@ -208,7 +208,7 @@ function responseEvents(frame: OpenClawEnvelope, handle?: MeshAgentRuntimeHandle
     lifecycleRequests.get(handle)?.delete(idKey);
     clearTimeout(lifecycleRequest.timeout);
     if (frame.ok === false) {
-      const errorInfo = recordValue(frame.error) ?? recordValue(frame.payload);
+      const errorInfo = recordValue(frame.error);
       lifecycleRequest.reject(
         new Error(
           typeof errorInfo?.message === 'string' ? errorInfo.message : `OpenClaw ${kind ?? 'session lifecycle'} failed`
@@ -223,7 +223,7 @@ function responseEvents(frame: OpenClawEnvelope, handle?: MeshAgentRuntimeHandle
   if (frame.ok === false) {
     // ResponseFrameSchema puts rejection details in `error`, not `payload` (`payload` is absent/empty on
     // a rejected response) — live-confirmed shape: `{code,message,retryable,retryAfterMs,details}`.
-    const errorInfo = recordValue(frame.error) ?? recordValue(frame.payload);
+    const errorInfo = recordValue(frame.error);
     if (kind === 'initialize' && errorInfo?.retryable === true && handle?.gateway) {
       const state = connectStates.get(handle);
       if (state?.nonce && state.retryCount < 5) {
