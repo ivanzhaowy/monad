@@ -136,8 +136,8 @@ export function useWorkspaceProjectProjection(args: {
   const liveItems = args.liveItems ?? [];
   const liveTools = useMemo(() => toolItems(liveItems), [liveItems]);
   const meshAgentState = useMemo(
-    () => (args.meshAgentState ? foldMeshAgentExperienceState(args.meshAgentState) : undefined),
-    [args.meshAgentState]
+    () => (args.meshAgentState ? foldMeshAgentExperienceState(args.meshAgentState, args.meshSessions) : undefined),
+    [args.meshAgentState, args.meshSessions]
   );
   const meshSessions = useMemo(
     () =>

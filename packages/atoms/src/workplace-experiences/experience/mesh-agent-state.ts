@@ -10,6 +10,7 @@ import type {
 import { meshAgentLoginRequirementId, meshAgentPendingApprovalSchema, parseEventPayload } from '@monad/protocol';
 
 import { workplaceExperienceT } from '../i18n.ts';
+import { mergeMeshAgentSessions } from './mesh-agent-sessions.ts';
 
 export interface MeshAgentLifecycleNotice {
   id: string;
@@ -49,8 +50,13 @@ export interface MeshAgentExperienceState {
   stale: boolean;
 }
 
-export function foldMeshAgentExperienceState(input: MeshAgentExperienceInput): MeshAgentExperienceState {
-  const sessions = new Map(Object.entries(input.sessions));
+export function foldMeshAgentExperienceState(
+  input: MeshAgentExperienceInput,
+  listedSessions: readonly MeshAgentStateSession[] = []
+): MeshAgentExperienceState {
+  const sessions = new Map(
+    mergeMeshAgentSessions(listedSessions, Object.values(input.sessions)).map((session) => [session.id, session])
+  );
   const state: MeshAgentExperienceState = {
     sessions,
     loginRequirements: new Map(Object.entries(input.loginRequirements)),

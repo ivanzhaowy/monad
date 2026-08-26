@@ -93,7 +93,9 @@ export function toChatRoomCanvas(
   actions?: Pick<ChatRoomCanvas, 'followMeshSession' | 'openAgentCard'>
 ): ChatRoomCanvas {
   const source = c.source;
-  const meshAgentState = source.meshAgentState ? foldMeshAgentExperienceState(source.meshAgentState) : undefined;
+  const meshAgentState = source.meshAgentState
+    ? foldMeshAgentExperienceState(source.meshAgentState, source.meshSessions)
+    : undefined;
   const rawLiveItems = source.liveItems;
   const rawLiveTools = source.liveTools ?? toolItems(rawLiveItems);
   const genericLiveItems = meshAgentState

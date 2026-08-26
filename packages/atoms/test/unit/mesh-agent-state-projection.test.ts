@@ -256,6 +256,53 @@ test('neutral turn state overrides a stale running runtime snapshot after settle
   });
 });
 
+test('uses a listed running runtime when the stream snapshot preceded fanout', () => {
+  const runningSession: MeshAgentStateSession = {
+    ...session,
+    activity: { state: 'running', pid: 1234, queuedTurnCount: 0 },
+    updatedAt: '2026-07-23T00:00:01.000Z'
+  };
+  const streamBeforeFanout = {
+    sessions: {},
+    loginRequirements: {},
+    approvals: {},
+    events: [],
+    snapshotReceived: true,
+    stale: false
+  };
+  const workingState = foldMeshAgentExperienceState(streamBeforeFanout, [runningSession]);
+  const activeWhileRunning = activeMeshAgentNames({
+    activityOverrideAgentNames: [],
+    liveTools: [],
+    meshSessions: [...workingState.sessions.values()],
+    streamingAgentNames: new Set(),
+    activeMeshSessionIds: workingState.activeMeshSessionIds
+  });
+  const settledState = foldMeshAgentExperienceState(
+    { ...streamBeforeFanout, events: [event(1, 'mesh.turn_settled', { meshSessionId })] },
+    [runningSession]
+  );
+  const activeAfterSettlement = activeMeshAgentNames({
+    activityOverrideAgentNames: [],
+    liveTools: [],
+    meshSessions: [...settledState.sessions.values()],
+    streamingAgentNames: new Set(),
+    activeMeshSessionIds: settledState.activeMeshSessionIds
+  });
+
+  expect({
+    activeWhileRunning: [...activeWhileRunning],
+    activeAfterSettlement: [...activeAfterSettlement],
+    busyWhileRunning: projectCanvasIsBusy([], [], workingState),
+    busyAfterSettlement: projectCanvasIsBusy([], [], settledState)
+  }).toEqual({
+    activeWhileRunning: ['codex'],
+    activeAfterSettlement: [],
+    busyWhileRunning: true,
+    busyAfterSettlement: false
+  });
+});
+
 test('derives canvas busy state from neutral turns and approvals without mesh UI rows', () => {
   expect([
     projectCanvasIsBusy([], [], {
