@@ -8,6 +8,8 @@ import {
 } from '../../src/workplace-experiences/chat-room/components/observation/monad-mcp-long-text.tsx';
 import { setupDomTestEnvironment } from '../dom-test-env.ts';
 
+if (typeof document === 'undefined') await import('../register-dom-first.ts');
+
 setupDomTestEnvironment();
 
 function renderedText(node: Node): string {
