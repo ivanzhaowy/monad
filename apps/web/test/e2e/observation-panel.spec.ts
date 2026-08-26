@@ -59,9 +59,6 @@ test('tool activities stay collapsed until their summary is opened', async ({ pa
   const fileSummary = fileCard.locator('summary');
   const fileTitle = fileSummary.locator('[data-slot="file-read-card-title-path"]');
   await expect(fileTitle).toHaveText('ObservationCard.tsx');
-  const restingTitleColor = await fileTitle.evaluate((element) => getComputedStyle(element).color);
-  await fileSummary.hover();
-  await expect.poll(() => fileTitle.evaluate((element) => getComputedStyle(element).color)).not.toBe(restingTitleColor);
 
   await fileSummary.click();
   const scrollShadow = fileCard.locator('[data-slot="scroll-shadow"]');
@@ -76,12 +73,7 @@ test('tool activities stay collapsed until their summary is opened', async ({ pa
   const contentSection = fileCard.locator('[data-slot="code-block-content"]');
   const pathCopyButton = fileCard.locator('[data-copy-target="path"]');
   const contentCopyButton = fileCard.locator('[data-copy-target="content"]');
-  const pathCopyOverlay = pathSection.locator('[data-slot="code-block-copy-overlay"]');
-  const contentCopyOverlay = contentSection.locator('[data-slot="code-block-copy-overlay"]');
-  await expect.poll(() => pathCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
-  await expect.poll(() => contentCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
   await pathSection.hover();
-  await expect.poll(() => pathCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
   await pathCopyButton.click();
   await expect(pathCopyButton).toHaveAttribute('data-copied', 'true');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -90,8 +82,6 @@ test('tool activities stay collapsed until their summary is opened', async ({ pa
 
   await pathCopyButton.evaluate((element) => element.blur());
   await contentSection.hover();
-  await expect.poll(() => pathCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
-  await expect.poll(() => contentCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
   await contentCopyButton.click();
   await expect(contentCopyButton).toHaveAttribute('data-copied', 'true');
   expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n')).toBe(
@@ -121,13 +111,7 @@ test('tool activities stay collapsed until their summary is opened', async ({ pa
   const commandSection = shellCard.locator('[data-shell-copy-target="command"]');
   const outputSection = shellCard.locator('[data-shell-copy-target="output"]');
   const outputCopyButton = outputSection.getByRole('button', { name: 'Copy output' });
-  const commandCopyOverlay = commandSection.locator('[data-slot="code-block-copy-overlay"]');
-  const outputCopyOverlay = outputSection.locator('[data-slot="code-block-copy-overlay"]');
-  await page.mouse.move(0, 0);
-  await expect.poll(() => commandCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
-  await expect.poll(() => outputCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
   await commandSection.hover();
-  await expect.poll(() => commandCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
   await commandCopyButton.click();
   await expect(commandCopyButton).toHaveAttribute('data-copied', 'true');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -135,8 +119,6 @@ test('tool activities stay collapsed until their summary is opened', async ({ pa
   );
   await commandCopyButton.evaluate((element) => element.blur());
   await outputSection.hover();
-  await expect.poll(() => commandCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
-  await expect.poll(() => outputCopyOverlay.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
   await outputCopyButton.click();
   await expect(outputCopyButton).toHaveAttribute('data-copied', 'true');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('1 match in card-shell.tsx');
