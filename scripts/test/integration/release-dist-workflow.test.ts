@@ -45,18 +45,21 @@ const releaseSigningSecret = {
 
 test('stable and beta publish only after Release Please creates the draft from the merged PR', () => {
   const callers = { beta: beta.jobs?.['release-assets'], stable: stable.jobs?.['release-assets'] };
+  const releasePlease = { beta: beta.jobs?.['release-please'], stable: stable.jobs?.['release-please'] };
 
   expect({
     beta: {
       if: callers.beta?.if,
       needs: callers.beta?.needs,
       permissions: callers.beta?.permissions,
+      releasePleaseIf: releasePlease.beta?.if,
       secrets: callers.beta?.secrets
     },
     stable: {
       if: callers.stable?.if,
       needs: callers.stable?.needs,
       permissions: callers.stable?.permissions,
+      releasePleaseIf: releasePlease.stable?.if,
       secrets: callers.stable?.secrets
     }
   }).toEqual({
@@ -64,12 +67,14 @@ test('stable and beta publish only after Release Please creates the draft from t
       if: "needs.release-please.outputs.release_created == 'true'",
       needs: 'release-please',
       permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' },
+      releasePleaseIf: "github.repository == 'Monadix-AI/monad'",
       secrets: releaseSigningSecret
     },
     stable: {
       if: "needs.release-please.outputs.release_created == 'true'",
       needs: 'release-please',
       permissions: { attestations: 'write', contents: 'write', 'id-token': 'write' },
+      releasePleaseIf: "github.repository == 'Monadix-AI/monad'",
       secrets: releaseSigningSecret
     }
   });
