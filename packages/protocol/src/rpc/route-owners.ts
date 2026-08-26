@@ -183,6 +183,8 @@ export const RESOURCE_ROUTES = [
   { method: 'POST', template: '/v1/atoms/skills/validate', owner: 'resource', capability: 'runtime.resource' },
   { method: 'GET', template: '/v1/atoms/workplace-experiences', owner: 'resource', capability: 'runtime.resource' },
   { method: 'GET', template: '/v1/file-preview', owner: 'resource', capability: 'runtime.resource' },
+  { method: 'POST', template: '/v1/file-preview/open-with', owner: 'resource', capability: 'runtime.resource' },
+  { method: 'GET', template: '/v1/open-with/targets/:id/icon', owner: 'resource', capability: 'runtime.resource' },
   { method: 'POST', template: '/v1/channels/:id/messages', owner: 'resource', capability: 'runtime.resource' },
   { method: 'POST', template: '/v1/daemon/stop', owner: 'resource', capability: 'runtime.resource' },
   { method: 'POST', template: '/v1/delegation/output', owner: 'resource', capability: 'runtime.resource' },

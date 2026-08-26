@@ -120,11 +120,7 @@ export function createNativeAgentController(handlers: ReturnType<typeof createDa
       '/file-preview/open-with',
       async ({ body }) => {
         const { target } = body;
-        const roots =
-          'path' in target
-            ? attachmentRoots({ sessionId: target.sessionId, projectMemberId: target.projectMemberId })
-            : [];
-        const preview = await attachmentReader.preview(target, { download: false, inline: false }, roots);
+        const preview = await attachmentReader.preview(target, { download: false, inline: false });
         if (preview instanceof Response) throw new Error('file preview unexpectedly returned a binary response');
         return handlers.openWith.openTarget(body.targetId, preview.resource.path);
       },
