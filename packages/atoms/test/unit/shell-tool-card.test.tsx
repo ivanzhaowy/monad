@@ -191,6 +191,53 @@ test('shell and generic tool timeline cards render with distinct icon kinds', ()
   expect([toolKind('shell', 'Bash'), toolKind(undefined, 'ToolSearch')]).toEqual(['command', 'tool']);
 });
 
+test('shell cards separate command exit codes from tool invocation failures', () => {
+  const rendered = (status: string, exitCode?: number) => {
+    const callId = `shell-${status}-${exitCode ?? 'none'}`;
+    const call = {
+      id: `${callId}-input`,
+      kind: 'tool-call',
+      streaming: false,
+      tool: { name: 'Bash', category: 'shell', callId, input: { command: 'bun run typecheck' } },
+      provenance: { contractEvents: [{}] }
+    } satisfies AgentObservationEvent;
+    const result = {
+      id: `${callId}-output`,
+      kind: 'tool-result',
+      streaming: false,
+      tool: {
+        name: 'Bash',
+        callId,
+        output: status === 'failed' ? 'Typecheck failed' : 'Done',
+        status,
+        ...(exitCode === undefined ? {} : { exitCode })
+      },
+      provenance: { contractEvents: [{}] }
+    } satisfies AgentObservationEvent;
+    const row = observationTimelineRows(
+      observationTimelineEntries(agentObservationCards([call, result], 'claude-code'), 'claude-code')
+    )[0];
+    if (!row) throw new Error('Expected shell timeline row');
+    const markup = renderToStaticMarkup(
+      <ObservationTimelineRowView
+        provider="claude-code"
+        row={row}
+      />
+    );
+    return {
+      exitChip: /data-slot="shell-exit-code"[^>]*>([^<]+)</.exec(markup)?.[1],
+      status: /data-slot="observation-tool-status" data-status="([^"]+)"/.exec(markup)?.[1],
+      visualRole: /data-visual-role="([^"]+)"/.exec(markup)?.[1]
+    };
+  };
+
+  expect([rendered('completed', 0), rendered('failed', 2), rendered('failed')]).toEqual([
+    { exitChip: 'Exit 0', status: undefined, visualRole: 'tool' },
+    { exitChip: 'Exit 2', status: undefined, visualRole: 'tool' },
+    { exitChip: undefined, status: 'error', visualRole: 'error' }
+  ]);
+});
+
 test('running tool kinds replace their static icon and status dot with the solving orb', () => {
   const rendered = (kind: 'command' | 'file' | 'file-change' | 'mcp' | 'tool') => {
     const markup = renderToStaticMarkup(
@@ -217,6 +264,29 @@ test('running tool kinds replace their static icon and status dot with the solvi
     { elapsed: true, expandedRail: false, orb: 'solving', statusDot: false, toolKind: 'command' },
     { elapsed: true, expandedRail: false, orb: 'solving', statusDot: false, toolKind: 'mcp' },
     { elapsed: true, expandedRail: false, orb: 'solving', statusDot: false, toolKind: 'tool' }
+  ]);
+});
+
+test('settled tool headers suppress success indicators and retain invocation failures', () => {
+  const rendered = (status: 'error' | 'success') => {
+    const markup = renderToStaticMarkup(
+      <ObservationToolCardShell
+        header={<span>Settled</span>}
+        kind="tool"
+        status={status}
+      >
+        <span>Body</span>
+      </ObservationToolCardShell>
+    );
+    return {
+      indicator: /data-slot="observation-tool-status" data-status="([^"]+)"/.exec(markup)?.[1],
+      visualRole: /data-visual-role="([^"]+)"/.exec(markup)?.[1]
+    };
+  };
+
+  expect([rendered('success'), rendered('error')]).toEqual([
+    { indicator: undefined, visualRole: 'tool' },
+    { indicator: 'error', visualRole: 'error' }
   ]);
 });
 

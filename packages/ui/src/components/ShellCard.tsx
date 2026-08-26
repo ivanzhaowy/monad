@@ -112,9 +112,22 @@ export function ShellCardHeader({ labels, view }: { labels: ShellCardHeaderLabel
       ) : view.title ? null : (
         <span className="min-w-0 truncate text-muted-foreground">{singleLine(view.command)}</span>
       )}
-      <span className="sr-only">{shellStatusLabel(view, labels)}</span>
+      {view.exitCode === undefined ? <span className="sr-only">{shellStatusLabel(view, labels)}</span> : null}
       {view.durationMs === undefined ? null : (
         <span className="shrink-0 text-muted-foreground">{formatDurationMs(view.durationMs)}</span>
+      )}
+      {view.exitCode === undefined ? null : (
+        <span
+          className={
+            view.exitCode === 0
+              ? 'h-4 shrink-0 rounded-full bg-success/12 px-1 font-medium text-[9px] text-success tabular-nums leading-4 transition-colors group-hover/tool-trigger:bg-success/18'
+              : 'h-4 shrink-0 rounded-full bg-destructive/12 px-1 font-medium text-[9px] text-destructive tabular-nums leading-4 transition-colors group-hover/tool-trigger:bg-destructive/18'
+          }
+          data-exit-code={view.exitCode}
+          data-slot="shell-exit-code"
+        >
+          {labels.exitCode(view.exitCode)}
+        </span>
       )}
     </ObservationMeta>
   );

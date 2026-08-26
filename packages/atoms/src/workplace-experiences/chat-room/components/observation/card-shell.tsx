@@ -149,11 +149,11 @@ export function ObservationToolCardShell({
             size={16}
           />
         )}
-        <div className="min-w-0 flex-[0_1_auto] [&_span]:transition-colors group-hover/tool-trigger:[&_span]:text-foreground">
+        <div className="min-w-0 flex-[0_1_auto] [&_[data-slot=observation-meta-title]]:rounded-sm [&_[data-slot=observation-meta-title]]:transition-colors group-hover/tool-trigger:[&_[data-slot=observation-meta-title]]:bg-secondary/55">
           {header}
         </div>
         <ObservationRunningDuration running={resolvedStatus === 'running'} />
-        <ObservationToolStatusIndicator status={resolvedStatus === 'running' ? undefined : resolvedStatus} />
+        <ObservationToolStatusIndicator status={resolvedStatus === 'error' ? 'error' : undefined} />
         <HugeiconsIcon
           aria-hidden="true"
           className="shrink-0 -rotate-90 transition-transform duration-150 group-open/tool:rotate-0"

@@ -16,7 +16,7 @@ import {
   FileChangeToolHeader,
   fileChangeStatus
 } from './codex-file-change-card.tsx';
-import { CommandToolCard, CommandToolHeader, commandToolView } from './command-card.tsx';
+import { CommandToolCard, CommandToolHeader, commandToolFailed, commandToolView } from './command-card.tsx';
 import { ContextCompactionCard } from './context-compaction-card.tsx';
 import { ObservationDisclosureScope } from './disclosure.tsx';
 import {
@@ -33,7 +33,13 @@ import { MonadMcpToolCard, MonadMcpToolHeader } from './monad-mcp-card.tsx';
 import { monadMcpToolView } from './monad-mcp-projection.ts';
 import { PlanProgressCard, planProgressView } from './plan-progress.tsx';
 import { observationContractRawEvents } from './provenance.ts';
-import { ShellToolCard, ShellToolHeader, shellToolView } from './shell-card.tsx';
+import {
+  ShellToolCard,
+  ShellToolHeader,
+  shellToolFailed,
+  shellToolView,
+  shellToolVisualStatus
+} from './shell-card.tsx';
 
 export type ObservationTimelineRow = {
   id: string;
@@ -392,13 +398,13 @@ function ObservationTimelineCard({
     if (call) {
       const shell = shellToolView(call, result, provider);
       if (shell) {
-        const failed = shell.exitCode !== undefined ? shell.exitCode !== 0 : shell.status === 'failed';
+        const failed = shellToolFailed(shell);
         return (
           <ObservationToolCardShell
             error={failed}
             header={<ShellToolHeader view={shell} />}
             kind="command"
-            status={observationToolVisualStatus({ completed: !!result, error: failed, status: shell.status })}
+            status={shellToolVisualStatus(shell, Boolean(result))}
             timestamp={entry.timestamp}
           >
             <ShellToolCard
@@ -413,13 +419,10 @@ function ObservationTimelineCard({
     if (toolEvent) {
       const command = commandToolView(call ?? toolEvent, result ?? toolEvent, provider);
       if (command) {
+        const failed = commandToolFailed(command);
         return (
           <ObservationToolCardShell
-            error={
-              command.exitCode !== undefined
-                ? command.exitCode !== 0
-                : command.status === 'failed' || command.status === 'error'
-            }
+            error={failed}
             header={
               <CommandToolHeader
                 quiet
@@ -429,10 +432,7 @@ function ObservationTimelineCard({
             kind="tool"
             status={observationToolVisualStatus({
               completed: !!result,
-              error:
-                command.exitCode !== undefined
-                  ? command.exitCode !== 0
-                  : command.status === 'failed' || command.status === 'error',
+              error: failed,
               status: command.status
             })}
             timestamp={entry.timestamp}

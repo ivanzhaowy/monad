@@ -51,6 +51,17 @@ export function shellToolView(
   };
 }
 
+export function shellToolFailed(view: ShellCardView): boolean {
+  if (view.exitCode !== undefined) return false;
+  const status = view.status?.trim().toLowerCase();
+  return status === 'error' || status === 'failed';
+}
+
+export function shellToolVisualStatus(view: ShellCardView, completed: boolean): 'error' | 'running' | undefined {
+  if (shellToolFailed(view)) return 'error';
+  return completed ? undefined : 'running';
+}
+
 function claudeShellSummary(call: ObservationItem, provider: string): string | undefined {
   if (provider !== 'claude-code' || call.tool?.name.toLowerCase() !== 'bash') return undefined;
   const input = call.tool.input;

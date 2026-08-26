@@ -42,6 +42,12 @@ export function commandToolView(
   };
 }
 
+export function commandToolFailed(view: CommandToolView): boolean {
+  if (view.exitCode !== undefined) return false;
+  const status = view.status?.trim().toLowerCase();
+  return status === 'error' || status === 'failed';
+}
+
 function shellCommandInput(name: string, input: unknown, category: string | undefined): string | undefined {
   if (category !== 'shell' && !['bash', 'shell'].includes(name.toLowerCase())) return undefined;
   if (typeof input === 'string') return input.trim() || undefined;
