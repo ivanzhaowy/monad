@@ -48,7 +48,7 @@ test('the Monad MCP Storybook catalog renders every supported semantic tool card
   }).toEqual({
     cards: MONAD_MCP_TOOL_NAMES.length,
     agentIdentities: 6,
-    collapsedBodies: 2,
+    collapsedBodies: 1,
     expanded: MONAD_MCP_TOOL_NAMES.length,
     inboxes: 2,
     messageLists: 1,
