@@ -93,7 +93,6 @@ export function SidebarIconActionButton({
           aria-label={label}
           className={cn(sidebarIconButtonClass({ active }), className)}
           onClick={onClick}
-          title={tooltip}
           type="button"
         >
           <HugeiconsIcon

@@ -67,7 +67,6 @@ function RawObservationCopyButton({ text }: { text: string }): React.ReactElemen
             void copy();
           }}
           size="icon-sm"
-          title={label}
           type="button"
           variant="ghost"
         >

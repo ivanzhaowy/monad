@@ -84,7 +84,6 @@ export function RawInspectableCard({
                 onOpenChange(!open);
               }}
               size="icon-sm"
-              title={toggleLabel}
               type="button"
               variant="ghost"
             >
@@ -116,7 +115,6 @@ export function RawInspectableCard({
                       onCopy(text);
                     }}
                     size="icon-sm"
-                    title={labels.copy}
                     type="button"
                     variant="ghost"
                   >

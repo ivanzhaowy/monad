@@ -1,0 +1,23 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsxAttribute() as $title where {
+    $title <: r"title\s*=.*",
+    $title <: within JsxElement() as $overlay where {
+      $overlay <: r"(?s)<(?:TooltipTrigger|TooltipPrimitive\.Trigger|HoverCardTrigger|HoverCardPrimitive\.Trigger)(?:\s|>).*"
+    }
+  },
+  JsxAttribute() as $title where {
+    $title <: r"title\s*=.*",
+    $title <: within or {
+      JsxElement() as $target where { $target <: r"(?s)<[a-z][A-Za-z0-9._-]*(?:\s|>).*" },
+      JsxSelfClosingElement() as $target where { $target <: r"(?s)<[a-z][A-Za-z0-9._-]*(?:\s|/>).*" }
+    } ,
+    $title <: within JsxElement() as $overlay where {
+      $overlay <: r"(?s)<(?:TooltipContent|TooltipPrimitive\.Content|HoverCardContent|HoverCardPrimitive\.Content)(?:\s|>).*"
+    }
+  }
+} where {
+  register_diagnostic(span=$title, message="Remove the native title; this target already has a custom Tooltip or HoverCard. Keep aria-label for its accessible name.")
+}

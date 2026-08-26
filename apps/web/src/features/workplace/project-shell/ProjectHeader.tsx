@@ -112,7 +112,6 @@ function SessionMemberRoster({ room }: { room: ProjectController }): React.React
                           aria-label={identity.providerIcon.title}
                           className="size-3.5"
                           role="img"
-                          title={identity.providerIcon.title}
                         >
                           <BrandIcon
                             className="size-full"

@@ -517,7 +517,6 @@ function ComposerUsageControl({ usage }: { usage: NonNullable<ComposerAccessoryC
     <ComposerContextUsageButton
       ariaLabel={usage.ariaLabel ?? 'Context usage'}
       percent={usage.percent}
-      title={presentation.tooltipLabel}
       usageAvailable
     />
   );

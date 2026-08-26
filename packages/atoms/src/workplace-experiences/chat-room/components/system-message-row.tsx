@@ -65,7 +65,6 @@ export function SystemMessageRow({
             <button
               aria-label={labels?.systemMessageDetails ?? msg.systemDetail}
               className="workplace-action inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title={msg.systemDetail}
               type="button"
             >
               <HugeiconsIcon
@@ -198,7 +197,6 @@ export function SystemMessageRow({
                   <button
                     aria-label={labels?.directMessageContent ?? msg.directMessage.text}
                     className="workplace-action inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                    title={msg.directMessage.text}
                     type="button"
                   >
                     <HugeiconsIcon

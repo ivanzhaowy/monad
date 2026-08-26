@@ -564,11 +564,9 @@ const agentStatusRingCss = `
 
 .workplace-agent-status-tooltip-value {
   min-width: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--foreground);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -960,12 +958,7 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
               key={label}
             >
               <span className="workplace-agent-status-tooltip-label">{label}</span>
-              <span
-                className="workplace-agent-status-tooltip-value"
-                title={value}
-              >
-                {value}
-              </span>
+              <span className="workplace-agent-status-tooltip-value">{value}</span>
             </span>
           ))}
         </TooltipContent>

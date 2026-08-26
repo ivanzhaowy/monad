@@ -78,6 +78,10 @@ interaction and visual side:
 - **ARIA where semantics aren't native.** Prefer native elements and Radix semantics;
   add explicit `aria-*` attributes for icon-only controls, decorative layers
   (`aria-hidden`, as the composer aurora does), and state not conveyed by the DOM.
+- **One hover explanation per target.** A control using `Tooltip` or `HoverCard` must
+  not also emit a native `title` attribute. Keep the custom overlay and provide its
+  accessible name with `aria-label`; reserve `title` for elements without a custom
+  hover overlay.
 - **Reduced motion.** Honor `prefers-reduced-motion` for any non-trivial animation,
   including the composer aurora.
 - **Don't encode state in color alone.** Pair color with a label, icon, or text state
@@ -106,6 +110,7 @@ Before merging a UI change, verify:
 - [ ] Text contrast meets AA on the actual composited surface.
 - [ ] Every interactive element is keyboard reachable with a visible focus state.
 - [ ] Icon-only controls have accessible names; decorative layers are `aria-hidden`.
+- [ ] Tooltip and HoverCard targets do not also emit native `title` tooltips.
 - [ ] Icons are named imports, not barrel imports.
 - [ ] Animations respect `prefers-reduced-motion` and stay within the motion budget.
 - [ ] Hover-revealed controls have a touch fallback and copy follows
