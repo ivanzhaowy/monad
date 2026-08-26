@@ -116,33 +116,33 @@ function MonadMcpInbox({ emptyLabel, output }: { emptyLabel: string; output: unk
     >
       {messages.map((message, index) => (
         <article
-          className="min-w-0 border-border/60 border-b px-3 py-2.5 last:border-b-0"
+          className="flex min-w-0 items-center gap-2 border-border/60 border-b px-3 py-2 last:border-b-0"
           data-slot="monad-mcp-inbox-message"
           key={message.id ?? `${message.from ?? 'message'}:${index}`}
         >
-          <div className="flex min-w-0 items-start gap-2">
-            {message.from ? (
-              <MonadMcpAgentIdentity
-                agentName={message.agentName}
-                className="min-w-0 flex-1"
-                name={message.from}
-                size={28}
+          {message.from ? (
+            <MonadMcpAgentIdentity
+              agentName={message.agentName}
+              className="max-w-48 shrink-0 gap-2"
+              identityClassName="max-w-36"
+              name={message.from}
+              size={24}
+            />
+          ) : (
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-secondary/60 text-muted-foreground">
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-4"
+                icon={MailOpenIcon}
               />
-            ) : (
-              <span className="grid size-7 place-items-center rounded-md bg-secondary/60 text-muted-foreground">
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  className="size-4"
-                  icon={MailOpenIcon}
-                />
-              </span>
-            )}
-            {message.meta ? (
-              <span className="ml-auto shrink-0 font-ui text-[10px] text-muted-foreground">{message.meta}</span>
-            ) : null}
-          </div>
-          <div className="wrap-anywhere mt-0.5 ml-[2.375rem] whitespace-pre-wrap text-foreground leading-5">
-            <MentionText text={message.text} />
+            </span>
+          )}
+          <div className="min-w-0 flex-1 text-muted-foreground leading-5">
+            <MentionText
+              className="block"
+              style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              text={message.text}
+            />
           </div>
         </article>
       ))}

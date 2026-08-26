@@ -1442,7 +1442,7 @@ test('renders project inbox item message bodies and identities', () => {
   }).toEqual({
     inbox: true,
     message: true,
-    text: 'Checked project inbox Completed CC Claude Code 2026-08-21T06:12:36.729Z Claude public reply body Cursor 3'
+    text: 'Checked project inbox Completed CC Claude Code Claude public reply body Cursor 3'
   });
 });
 
