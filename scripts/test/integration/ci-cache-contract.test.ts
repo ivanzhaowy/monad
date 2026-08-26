@@ -377,7 +377,7 @@ test('stable releases build only after Release Please creates the draft from the
   }).toEqual({
     stateJob: undefined,
     releasePlease: {
-      if: undefined,
+      if: "github.repository == 'Monadix-AI/monad'",
       needs: undefined,
       skipGithubRelease: undefined
     },
