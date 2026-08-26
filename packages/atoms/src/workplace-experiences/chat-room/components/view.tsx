@@ -252,7 +252,7 @@ export function ChatRoomExperienceView({ runtime }: { runtime: ChatRoomExperienc
       },
       createElement(
         'div',
-        { className: cn('flex min-h-0 flex-1 flex-col'), style: transcriptStyle },
+        { className: cn('flex min-h-0 min-w-0 flex-1 flex-col'), style: transcriptStyle },
         createElement(ChatTranscript, {
           labels: {
             connectInStudio: t('web.workplace.emptyConnectInStudio'),

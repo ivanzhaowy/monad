@@ -74,6 +74,7 @@ const RAIL_WIDTH_STORAGE_KEY = 'monad.workplace.agentRail.width';
 const DEFAULT_RAIL_WIDTH = 296;
 const MIN_RAIL_WIDTH = 260;
 const MAX_RAIL_WIDTH = 620;
+const MIN_MESSAGE_LIST_WIDTH = 370;
 
 function useRawObservationEvent() {
   const [trigger] = useLazyGetMeshAgentRawEventsQuery();
@@ -613,9 +614,9 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
   const [triggerMeshAgentUsage] = useLazyGetMeshAgentUsageQuery();
   const [railWidth, setRailWidth] = useState(DEFAULT_RAIL_WIDTH);
   const [resizing, setResizing] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef({ pointerX: 0, width: DEFAULT_RAIL_WIDTH });
   const suppressMouseResizeRef = useRef(false);
-  const effectiveRailWidth = railWidth;
   const uiKey = projectSessionUiKey(room.projectId, room.activeSessionId);
   const filePreview = useChatRoomExperienceStore((state) => state.filePreviewBySession[uiKey] ?? null);
   const openFilePreview = useChatRoomExperienceStore((state) => state.openFilePreview);
@@ -821,7 +822,7 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
       moveEvent: 'mousemove' | 'pointermove';
       upEvent: 'mouseup' | 'pointerup';
     }) => {
-      dragStartRef.current = { pointerX: clientX, width: effectiveRailWidth };
+      dragStartRef.current = { pointerX: clientX, width: railRef.current?.getBoundingClientRect().width ?? railWidth };
       setResizing(true);
 
       const previousCursor = document.body.style.cursor;
@@ -847,7 +848,7 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
       window.addEventListener(upEvent, onResizeEnd);
       if (cancelEvent) window.addEventListener(cancelEvent, onResizeEnd);
     },
-    [effectiveRailWidth, setMeasuredRailWidth]
+    [railWidth, setMeasuredRailWidth]
   );
 
   const onResizePointerDown = useCallback(
@@ -883,9 +884,9 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
       event.preventDefault();
       if (event.key === 'Home') setMeasuredRailWidth(MIN_RAIL_WIDTH);
       else if (event.key === 'End') setMeasuredRailWidth(MAX_RAIL_WIDTH);
-      else setMeasuredRailWidth(effectiveRailWidth + (event.key === 'ArrowLeft' ? 12 : -12));
+      else setMeasuredRailWidth(railWidth + (event.key === 'ArrowLeft' ? 12 : -12));
     },
-    [effectiveRailWidth, setMeasuredRailWidth]
+    [railWidth, setMeasuredRailWidth]
   );
 
   const observeAgent = useCallback(
@@ -1100,8 +1101,9 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
       <div
         className="scwf-scroll workplace-agent-rail"
         data-resizing={resizing}
+        ref={railRef}
         style={{
-          width: effectiveRailWidth,
+          width: `min(${railWidth}px, max(0px, calc(100% - ${MIN_MESSAGE_LIST_WIDTH}px)))`,
           flex: 'none',
           borderLeft: `1px solid ${'var(--sidebar-border)'}`,
           background: 'var(--sidebar)',
@@ -1118,7 +1120,7 @@ export function AgentTasksRail({ room }: { room: AgentTasksRailRoom }): React.Re
           aria-orientation="vertical"
           aria-valuemax={MAX_RAIL_WIDTH}
           aria-valuemin={MIN_RAIL_WIDTH}
-          aria-valuenow={effectiveRailWidth}
+          aria-valuenow={railWidth}
           className="workplace-agent-rail-resize-handle"
           data-preserve-cursor="true"
           onKeyDown={onResizeKeyDown}
