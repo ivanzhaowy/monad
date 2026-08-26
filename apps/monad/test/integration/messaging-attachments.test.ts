@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +8,15 @@ import {
   messageTextWithAttachments,
   persistMessageAttachmentPresentations
 } from '#/handlers/session/handlers/messaging-attachments.ts';
+import { buildHandlers, makeTestPaths, mockModel, stubModelDeps } from '../helpers.ts';
+
+const BINARY_ATTACHMENT = {
+  kind: 'file',
+  name: '2.mp4',
+  mediaType: 'video/mp4',
+  size: 3,
+  dataBase64: 'bXA0'
+} as const;
 
 test('message attachment presentations retain display metadata and discard inline payloads', () => {
   const attachments = messageAttachmentPresentations(
@@ -60,7 +69,7 @@ test('message attachment presentations retain display metadata and discard inlin
 });
 
 test('persisted message attachments retain reloadable image content', async () => {
-  const cacheDir = await mkdtemp(join(tmpdir(), 'monad-message-attachments-'));
+  const storageDir = await mkdtemp(join(tmpdir(), 'monad-message-attachments-'));
   const registered: Array<{ id: string; path: string }> = [];
   try {
     const attachments = await persistMessageAttachmentPresentations(
@@ -74,7 +83,7 @@ test('persisted message attachments retain reloadable image content', async () =
         }
       ],
       {
-        workspaceDir: cacheDir,
+        storageDir,
         createdAt: '2026-07-28T00:00:00.000Z',
         newAttachmentId: () => 'att_TEST00000000',
         registerAttachments: (records) => {
@@ -109,25 +118,17 @@ test('persisted message attachments retain reloadable image content', async () =
       content: 'png'
     });
   } finally {
-    await rm(cacheDir, { force: true, recursive: true });
+    await rm(storageDir, { force: true, recursive: true });
   }
 });
 
-test('uploaded binary files persist inside the agent workspace and provide an accessible prompt path', async () => {
-  const workspaceDir = await mkdtemp(join(tmpdir(), 'monad-agent-workspace-'));
+test('uploaded binary files persist inside Monad session storage and provide an accessible prompt path', async () => {
+  const storageDir = await mkdtemp(join(tmpdir(), 'monad-session-storage-'));
   const registered: Array<{ id: string; path: string }> = [];
   try {
-    const source = [
-      {
-        kind: 'file' as const,
-        name: '2.mp4',
-        mediaType: 'video/mp4',
-        size: 3,
-        dataBase64: 'bXA0'
-      }
-    ];
+    const source = [BINARY_ATTACHMENT];
     const attachments = await persistMessageAttachmentPresentations(source, {
-      workspaceDir,
+      storageDir,
       createdAt: '2026-07-28T00:00:00.000Z',
       newAttachmentId: () => 'att_TEST00000001',
       registerAttachments: (records) => {
@@ -157,6 +158,28 @@ Attachment 1: 2.mp4 (video/mp4, 3 bytes)
 </attachments>`
     });
   } finally {
-    await rm(workspaceDir, { force: true, recursive: true });
+    await rm(storageDir, { force: true, recursive: true });
+  }
+});
+
+test('session send stores uploads in the Monad Home project session directory', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'monad-session-send-attachments-'));
+  const handlers = buildHandlers(mockModel(['unused']), { ...stubModelDeps(), paths: makeTestPaths(home) });
+
+  try {
+    const { projectId } = await handlers.session.createProject({ title: 'attachment storage project' });
+    const { sessionId } = await handlers.session.createProjectSession({ projectId, title: 'attachment storage' });
+    await handlers.session.send({
+      attachments: [BINARY_ATTACHMENT],
+      generate: false,
+      sessionId,
+      text: ''
+    });
+
+    const storageDir = join(home, 'workplace', projectId, 'sessions', sessionId, 'attachments');
+    const attachmentEntries = await readdir(storageDir);
+    expect(attachmentEntries.map((entry) => entry.replace(/^att_[A-Za-z0-9]+-/, 'att_ID-'))).toEqual(['att_ID-2.mp4']);
+  } finally {
+    await rm(home, { force: true, recursive: true });
   }
 });

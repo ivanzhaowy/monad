@@ -1,4 +1,5 @@
 import type { MessageSentFrom } from '../../src/features/session/ChatMessage.tsx';
+import type { MessageAttachmentView } from '../../src/features/session/message-attachment-view.ts';
 
 import { expect, test } from 'bun:test';
 import { Tool, ToolHeader } from '@monad/ui';
@@ -6,6 +7,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
+  isAttachmentOnlyUserMessage,
   Message,
   rewindEditorReducer,
   shouldRenderDirectiveAsMarkdown
@@ -16,6 +18,14 @@ import { formatMessageTimestamp } from '../../src/features/session/message-time.
 import { nextReasoningFollowState } from '../../src/features/session/reasoning-follow.ts';
 import { sessionReplyHandler } from '../../src/features/session/SessionTranscript.tsx';
 import { resolveSessionComposerReplyTarget } from '../../src/features/session/session-route-contract.ts';
+
+const FILE_ATTACHMENT = {
+  id: 'att_123456789012',
+  name: 'bundle.zip',
+  mime: 'application/zip',
+  bytes: 2048,
+  createdAt: '2026-07-28T09:00:00.000Z'
+} satisfies MessageAttachmentView;
 
 test('help directive replies render through markdown instead of the compact directive divider', () => {
   expect(
@@ -145,15 +155,7 @@ test('user message attachments render exact file metadata below the message body
     createElement(Message, {
       assistantLabel: 'Assistant',
       msg: {
-        attachments: [
-          {
-            id: 'att_123456789012',
-            name: 'bundle.zip',
-            mime: 'application/zip',
-            bytes: 2048,
-            createdAt: '2026-07-28T09:00:00.000Z'
-          }
-        ],
+        attachments: [FILE_ATTACHMENT],
         id: 'msg_user_attachment',
         role: 'user',
         text: 'Shared build output'
@@ -167,6 +169,14 @@ test('user message attachments render exact file metadata below the message body
     size: markup.includes('2.0 KB'),
     text: markup.includes('Shared build output')
   }).toEqual({ fileKind: true, name: true, size: true, text: true });
+});
+
+test('attachment-only user messages select the standalone attachment layout', () => {
+  expect([
+    isAttachmentOnlyUserMessage({ attachments: [FILE_ATTACHMENT], role: 'user', text: '' }),
+    isAttachmentOnlyUserMessage({ attachments: [FILE_ATTACHMENT], role: 'user', text: 'Context' }),
+    isAttachmentOnlyUserMessage({ attachments: [FILE_ATTACHMENT], role: 'assistant', text: '' })
+  ]).toEqual([true, false, false]);
 });
 
 test('user image attachments keep the composer thumbnail treatment after sending', () => {

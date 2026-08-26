@@ -12,6 +12,7 @@ import type { Tool, ToolBackends } from '#/capabilities/tools/types.ts';
 import type { CommandBundle, LifecycleOps } from '#/handlers/commands/index.ts';
 import type { EventSink, SessionContext } from '#/handlers/session/context.ts';
 
+import { sessionAttachmentStorageDir } from '@monad/environment';
 import { newId, parseEventPayload } from '@monad/protocol';
 
 import { extractError } from '#/agent/index.ts';
@@ -81,7 +82,7 @@ function completedAssistantText(event: Event): string | null {
 
 export function createMessagingHandlers(ctx: SessionContext, cmd?: MessagingCommandDeps) {
   const {
-    deps: { agent, bus, cache, store, sessionSandbox, agentToolFilter, agentSandboxRoots, log },
+    deps: { agent, bus, cache, store, sessionSandbox, agentToolFilter, agentSandboxRoots, log, paths },
     aborts,
     steers,
     runtime,
@@ -169,16 +170,20 @@ export function createMessagingHandlers(ctx: SessionContext, cmd?: MessagingComm
           message.stream.status !== 'pending' &&
           message.stream.status !== 'streaming'
       );
+  const attachmentStorageDir = (sessionId: SessionId, projectId: string | null | undefined) =>
+    paths?.home ? sessionAttachmentStorageDir(paths.home, { projectId, sessionId }) : undefined;
+  const attachmentSandboxRoots = (roots: string[] | undefined, storageDir: string | undefined) =>
+    roots && storageDir ? [...new Set([...roots, storageDir])] : roots;
   const attachmentPresentations = (
     sessionId: SessionId,
     attachments: SendMessageRequest['attachments'],
-    workspaceDir: string | undefined
+    storageDir: string | undefined
   ) => {
-    return workspaceDir
+    return storageDir
       ? persistMessageAttachmentPresentations(attachments, {
           registerAttachments: (records) => store.registerMessageAttachments(records),
           sessionId,
-          workspaceDir
+          storageDir
         }).catch((error: unknown) => {
           log?.warn({ error, sessionId }, 'message attachment persistence failed');
           return messageAttachmentPresentations(attachments);
@@ -255,12 +260,12 @@ export function createMessagingHandlers(ctx: SessionContext, cmd?: MessagingComm
     )
       return { accepted: true as const };
     const rt = runtimeForSession(sessionId);
-    const sandboxRoots = sandboxRootsFor(sessionId, session.cwd, rt) ?? (await sessionSandbox?.ensure(sessionId));
-    const presentedAttachments = await attachmentPresentations(
-      sessionId,
-      attachments,
-      sandboxRoots?.[0] ?? ctx.deps.hookCwd
+    const storageDir = attachmentStorageDir(sessionId, session.projectId);
+    const sandboxRoots = attachmentSandboxRoots(
+      sandboxRootsFor(sessionId, session.cwd, rt) ?? (await sessionSandbox?.ensure(sessionId)),
+      attachments?.length ? storageDir : undefined
     );
+    const presentedAttachments = await attachmentPresentations(sessionId, attachments, storageDir);
     effectiveText = messageTextWithAttachments(text, attachments, presentedAttachments);
     log?.debug(
       { sessionId, event: 'session.send.accept', text: effectiveText, generate, continueFromHistory, ambientContext },
@@ -436,13 +441,12 @@ export function createMessagingHandlers(ctx: SessionContext, cmd?: MessagingComm
       const rt = runtimeForSession(sessionId);
       // Shared precedence (runOpts override > rt > session.cwd > per-agent), then this session's
       // disposable ephemeral root (sandbox mode 'ephemeral'), then the loop's global default.
-      const sandboxRoots =
-        sandboxRootsFor(sessionId, session.cwd, rt, runOpts?.sandboxRoots) ?? (await sessionSandbox?.ensure(sessionId));
-      const presentedAttachments = await attachmentPresentations(
-        sessionId,
-        attachments,
-        sandboxRoots?.[0] ?? ctx.deps.hookCwd
+      const storageDir = attachmentStorageDir(sessionId, session.projectId);
+      const sandboxRoots = attachmentSandboxRoots(
+        sandboxRootsFor(sessionId, session.cwd, rt, runOpts?.sandboxRoots) ?? (await sessionSandbox?.ensure(sessionId)),
+        attachments?.length ? storageDir : undefined
       );
+      const presentedAttachments = await attachmentPresentations(sessionId, attachments, storageDir);
       effectiveText = messageTextWithAttachments(text, attachments, presentedAttachments);
       const presentation = presentedAttachments.length
         ? { data: { attachments: presentedAttachments }, text: text.trim() }

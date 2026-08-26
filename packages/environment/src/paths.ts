@@ -34,6 +34,14 @@ export interface MonadPaths {
   pid: string;
 }
 
+export function sessionAttachmentStorageDir(
+  home: string,
+  scope: { projectId?: string | null; sessionId: string }
+): string {
+  const projectDir = scope.projectId ? join('workplace', scope.projectId) : '';
+  return join(home, projectDir, 'sessions', scope.sessionId, 'attachments');
+}
+
 export function agentCredentialVaultDenyRoots(paths: Pick<MonadPaths, 'auth' | 'credentials'>): readonly string[] {
   return Object.freeze(Array.from(new Set([paths.auth, paths.credentials])));
 }

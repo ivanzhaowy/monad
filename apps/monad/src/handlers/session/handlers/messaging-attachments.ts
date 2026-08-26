@@ -39,7 +39,7 @@ export function messageAttachmentPresentations(
 export async function persistMessageAttachmentPresentations(
   attachments: SendMessageAttachment[] | undefined,
   deps: {
-    workspaceDir: string;
+    storageDir: string;
     createdAt?: string;
     newAttachmentId?: (index: number) => MessageAttachment['id'];
     registerAttachments: (records: readonly MessageAttachmentInsert[]) => MessageAttachmentRef[];
@@ -48,12 +48,9 @@ export async function persistMessageAttachmentPresentations(
 ): Promise<MessageAttachment[]> {
   const presentations = messageAttachmentPresentations(attachments, deps);
   if (!attachments?.length) return presentations;
-  const attachmentRoot = join(deps.workspaceDir, '.monad-attachments');
-  const attachmentDir = join(attachmentRoot, deps.sessionId);
   const records: MessageAttachmentInsert[] = [];
   const writtenPaths: string[] = [];
-  await mkdir(attachmentDir, { recursive: true, mode: 0o700 });
-  await writeFile(join(attachmentRoot, '.gitignore'), '*\n', { flag: 'wx' }).catch(() => {});
+  await mkdir(deps.storageDir, { recursive: true, mode: 0o700 });
   try {
     for (const [index, attachment] of attachments.entries()) {
       if (attachment.kind === 'file-meta') continue;
@@ -64,7 +61,7 @@ export async function persistMessageAttachmentPresentations(
           ? new Uint8Array(Buffer.from(attachment.dataBase64, 'base64'))
           : new TextEncoder().encode(attachment.text);
       const safeName = basename(presentation.name).replace(/[^\p{L}\p{N}._-]+/gu, '-') || 'file';
-      const targetPath = join(attachmentDir, `${presentation.id}-${safeName}`);
+      const targetPath = join(deps.storageDir, `${presentation.id}-${safeName}`);
       await writeFile(targetPath, data, { mode: 0o600 });
       const path = await realpath(targetPath);
       writtenPaths.push(path);

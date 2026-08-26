@@ -68,6 +68,10 @@ export interface MessageSentFrom {
   details: ChannelOriginDetail[];
 }
 
+export function isAttachmentOnlyUserMessage(message: Pick<Msg, 'attachments' | 'role' | 'text'>): boolean {
+  return message.role === 'user' && !message.text.trim() && Boolean(message.attachments?.length);
+}
+
 function MessageAttachments({ attachments }: { attachments: readonly MessageAttachmentView[] }) {
   const t = useT();
   return (
@@ -320,6 +324,8 @@ export const Message = memo(function Message({
               </div>
             </div>
           </MessageContent>
+        ) : isAttachmentOnlyUserMessage(msg) ? (
+          <MessageAttachments attachments={msg.attachments ?? []} />
         ) : (
           <MessageContent
             className={cn(

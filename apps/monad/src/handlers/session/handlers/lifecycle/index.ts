@@ -16,6 +16,7 @@ import type { SessionContext } from '#/handlers/session/context.ts';
 
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { sessionAttachmentStorageDir } from '@monad/environment';
 import { createLogger } from '@monad/logger';
 import { newId } from '@monad/protocol';
 
@@ -138,18 +139,21 @@ export function createLifecycleHandlers(ctx: SessionContext) {
     await sessionSandbox?.dispose(id);
     // Release any remote launcher instance kept for this session (e.g. an e2b cloud sandbox).
     disposeSandboxSession(id);
-    const cacheDir = ctx.deps.paths?.cache;
-    if (cacheDir) {
-      await rm(join(cacheDir, 'message-attachments', id), { force: true, recursive: true }).catch((err: unknown) =>
-        log.warn({ err, sessionId: id }, 'message attachment cache cleanup failed')
-      );
-    }
     const attachmentWorkspace = session.cwd ?? agentSandboxRoots?.(id)?.[0] ?? hookCwd;
-    if (attachmentWorkspace) {
-      await rm(join(attachmentWorkspace, '.monad-attachments', id), { force: true, recursive: true }).catch(
-        (err: unknown) => log.warn({ err, sessionId: id }, 'message attachment workspace cleanup failed')
-      );
-    }
+    const attachmentPaths = [
+      ctx.deps.paths?.home
+        ? sessionAttachmentStorageDir(ctx.deps.paths.home, { projectId: session.projectId, sessionId: id })
+        : undefined,
+      ctx.deps.paths?.cache ? join(ctx.deps.paths.cache, 'message-attachments', id) : undefined,
+      attachmentWorkspace ? join(attachmentWorkspace, '.monad-attachments', id) : undefined
+    ].filter((path): path is string => path !== undefined);
+    await Promise.all(
+      attachmentPaths.map((path) =>
+        rm(path, { force: true, recursive: true }).catch((err: unknown) =>
+          log.warn({ err, path, sessionId: id }, 'message attachment cleanup failed')
+        )
+      )
+    );
     return true;
   };
 
