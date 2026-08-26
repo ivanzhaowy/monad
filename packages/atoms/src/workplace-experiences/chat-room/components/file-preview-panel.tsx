@@ -18,6 +18,7 @@ import { createPortal } from 'react-dom';
 import { createHighlighter } from 'shiki';
 
 import { workplaceExperienceT } from '../../i18n.ts';
+import { OpenWithMenu } from './open-with-menu.tsx';
 
 const EXTENSION_LANGUAGES: Record<string, BundledLanguage> = {
   bash: 'bash',
@@ -396,6 +397,7 @@ export function FilePreviewPanel({
             {resource.path}
           </div>
         </div>
+        <OpenWithMenu target={target} />
         {renderedKind ? (
           <Button
             aria-label={t(

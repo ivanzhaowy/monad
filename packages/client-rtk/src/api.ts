@@ -126,6 +126,7 @@ import {
   useStreamMeshAgentRawQuery,
   useStreamMeshAgentStateQuery
 } from './endpoints/mesh-agent/index.ts';
+import { useListOpenWithTargetsQuery, useOpenFilePreviewWithMutation } from './endpoints/open-with/index.ts';
 import {
   projectSessionAdapter,
   projectSessionSelectors,
@@ -547,6 +548,7 @@ export {
   useListMeshSessionSummariesQuery,
   useListMeshSessionsQuery,
   useListModelsQuery,
+  useListOpenWithTargetsQuery,
   useListPeersQuery,
   useListProfilesQuery,
   useListProjectSessionsQuery,
@@ -563,6 +565,7 @@ export {
   useMarkInboxReadMutation,
   useMarkInboxUnreadMutation,
   useOpenDraftAttachmentMutation,
+  useOpenFilePreviewWithMutation,
   useOpenImportInventoryLocationMutation,
   useOpenStartupSettingsMutation,
   usePairChannelMutation,

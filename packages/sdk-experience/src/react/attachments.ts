@@ -2,5 +2,7 @@ export {
   filePreviewUrl,
   useDownloadFilePreviewMutation,
   useGetFilePreviewQuery,
-  useOpenDraftAttachmentMutation
+  useListOpenWithTargetsQuery,
+  useOpenDraftAttachmentMutation,
+  useOpenFilePreviewWithMutation
 } from '@monad/client-rtk';

@@ -115,6 +115,85 @@ test('downloadFilePreview: accepts an attachment id', async () => {
   expect((res.data as { blob?: Blob } | undefined)?.blob).toBeInstanceOf(Blob);
 });
 
+test('listOpenWithTargets: returns renderable target metadata', async () => {
+  const client = fakeClientWithFetch(async () =>
+    Response.json({
+      platform: 'darwin',
+      targets: [
+        {
+          id: 'vscode',
+          label: 'VS Code',
+          kind: 'editor',
+          icon: 'vscode',
+          iconUrl: '/v1/open-with/targets/vscode/icon',
+          source: 'built-in',
+          available: true,
+          detection: { strategies: ['application', 'command'], matchedStrategy: 'application' },
+          capabilities: {
+            openFile: true,
+            openDirectory: true,
+            revealFile: false,
+            gotoLocation: true,
+            remoteWorkspace: true
+          }
+        }
+      ]
+    })
+  );
+  const store = createMonadStore({ client });
+
+  const res = await dispatchEndpoint(store, 'listOpenWithTargets');
+
+  expect(res.data).toEqual({
+    platform: 'darwin',
+    targets: [
+      {
+        id: 'vscode',
+        label: 'VS Code',
+        kind: 'editor',
+        icon: 'vscode',
+        iconUrl: '/v1/open-with/targets/vscode/icon',
+        source: 'built-in',
+        available: true,
+        detection: { strategies: ['application', 'command'], matchedStrategy: 'application' },
+        capabilities: {
+          openFile: true,
+          openDirectory: true,
+          revealFile: false,
+          gotoLocation: true,
+          remoteWorkspace: true
+        }
+      }
+    ]
+  });
+});
+
+test('openFilePreviewWith: sends an explicit target and the authorized preview locator', async () => {
+  const observed: Array<{ path: string; init?: RequestInit }> = [];
+  const client = fakeClientWithFetch(async (path, init) => {
+    observed.push({ path, init });
+    return Response.json({ ok: true, targetId: 'vscode' });
+  });
+  const store = createMonadStore({ client });
+
+  const res = await dispatchEndpoint(store, 'openFilePreviewWith', {
+    targetId: 'vscode',
+    target: { attachmentId: 'att_100000000000' }
+  });
+
+  expect({
+    data: res.data,
+    path: observed[0]?.path,
+    method: observed[0]?.init?.method,
+    body: observed[0]?.init?.body
+  }).toEqual({
+    data: { ok: true, targetId: 'vscode' },
+    path: '/v1/file-preview/open-with',
+    method: 'POST',
+    body: JSON.stringify({ targetId: 'vscode', target: { attachmentId: 'att_100000000000' } })
+  });
+});
+
 test('openDraftAttachment: posts the draft attachment payload', async () => {
   let observed: { path: string; body: unknown } | undefined;
   const client = fakeClientWithFetch(async (path, init) => {

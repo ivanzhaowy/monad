@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { filePreviewTargetSchema } from './mesh-agent/mesh-agent-attachments.ts';
+
 export const openWithPlatformSchema = z.enum(['darwin', 'win32', 'linux']);
 export type OpenWithPlatform = z.infer<typeof openWithPlatformSchema>;
 
@@ -39,3 +41,15 @@ export const listOpenWithTargetsResponseSchema = z.object({
   targets: z.array(openWithTargetSchema)
 });
 export type ListOpenWithTargetsResponse = z.infer<typeof listOpenWithTargetsResponseSchema>;
+
+export const openFilePreviewWithRequestSchema = z.object({
+  targetId: z.string().min(1),
+  target: filePreviewTargetSchema
+});
+export type OpenFilePreviewWithRequest = z.infer<typeof openFilePreviewWithRequestSchema>;
+
+export const openFilePreviewWithResponseSchema = z.object({
+  ok: z.literal(true),
+  targetId: z.string().min(1)
+});
+export type OpenFilePreviewWithResponse = z.infer<typeof openFilePreviewWithResponseSchema>;

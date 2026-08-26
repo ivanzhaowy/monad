@@ -70,7 +70,11 @@ import {
   spawnSessionMemberRequestSchema
 } from './mesh-agent/index.ts';
 import { obscuraStatusResponseSchema, setObscuraRequestSchema } from './obscura.ts';
-import { listOpenWithTargetsResponseSchema } from './open-with.ts';
+import {
+  listOpenWithTargetsResponseSchema,
+  openFilePreviewWithRequestSchema,
+  openFilePreviewWithResponseSchema
+} from './open-with.ts';
 import { pickDirectoryRequestSchema, pickDirectoryResponseSchema } from './pick-directory.ts';
 import { publicErrorDetailsSchema, publicErrorRequestIdSchema, publicErrorRetryableSchema } from './public-error.ts';
 import {
@@ -741,6 +745,16 @@ export const daemonHttpContract = {
   openWith: {
     targets: defineHttpEndpoint({
       response: { 200: listOpenWithTargetsResponseSchema }
+    }),
+    openFilePreview: defineHttpEndpoint({
+      body: openFilePreviewWithRequestSchema,
+      response: {
+        200: openFilePreviewWithResponseSchema,
+        400: httpErrorSchema,
+        403: httpErrorSchema,
+        404: httpErrorSchema,
+        410: httpErrorSchema
+      }
     })
   },
   licenses: {

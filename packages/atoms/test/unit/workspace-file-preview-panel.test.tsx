@@ -7,6 +7,7 @@ import {
   renderedFilePreviewKind,
   sandboxedHtml
 } from '../../src/workplace-experiences/chat-room/components/file-preview-panel.tsx';
+import { availableOpenWithTargets } from '../../src/workplace-experiences/chat-room/components/open-with-menu.tsx';
 
 test('file preview infers syntax languages from filenames', () => {
   expect([
@@ -46,4 +47,33 @@ test('rendered HTML places the security policy before adversarial head markup', 
     contentPreserved: rendered.includes(content),
     policyBeforeContent: rendered.indexOf('Content-Security-Policy') < rendered.indexOf(content)
   }).toEqual({ contentPreserved: true, policyBeforeContent: true });
+});
+
+test('Open With menu includes only installed targets that can receive the preview', () => {
+  const target = (id: string, available: boolean, openFile: boolean, openDirectory: boolean) => ({
+    id,
+    label: id,
+    kind: 'editor' as const,
+    icon: id,
+    iconUrl: `/v1/open-with/targets/${id}/icon`,
+    source: 'built-in' as const,
+    available,
+    detection: { strategies: ['command' as const], matchedStrategy: available ? ('command' as const) : null },
+    capabilities: {
+      openFile,
+      openDirectory,
+      revealFile: false,
+      gotoLocation: false,
+      remoteWorkspace: false
+    }
+  });
+
+  expect(
+    availableOpenWithTargets([
+      target('vscode', true, true, true),
+      target('terminal', true, false, true),
+      target('uninstalled', false, true, true),
+      target('unsupported', true, false, false)
+    ]).map(({ id }) => id)
+  ).toEqual(['vscode', 'terminal']);
 });

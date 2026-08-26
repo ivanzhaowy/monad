@@ -11,6 +11,7 @@ export interface OpenWithDiscoveryHost {
   homeDirectory: string;
   env: Record<string, string | undefined>;
   exists(path: string): boolean;
+  launch(command: string[], options?: { cwd?: string }): void;
 }
 
 export interface OpenWithDiscoveryOptions {
@@ -45,7 +46,17 @@ function defaultHost(): OpenWithDiscoveryHost {
     platform: currentPlatform(),
     homeDirectory: process.env.HOME ?? process.env.USERPROFILE ?? '',
     env: process.env,
-    exists: existsSync
+    exists: existsSync,
+    launch: (command, options) => {
+      const process = Bun.spawn(command, {
+        cwd: options?.cwd,
+        env: Bun.env,
+        stdin: 'ignore',
+        stdout: 'ignore',
+        stderr: 'ignore'
+      });
+      process.unref();
+    }
   };
 }
 
@@ -260,6 +271,54 @@ export function createOpenWithDiscovery(options: OpenWithDiscoveryOptions = {}) 
         if (icon) return icon;
       }
       return generatedIcon(definition.label, definition.kind);
+    },
+    openTarget(targetId: string, targetPath: string): 'opened' | 'invalid-path' | 'unknown' | 'unavailable' | 'failed' {
+      const definition = openWithTargetDefinitions(host.platform).find(({ id }) => id === targetId);
+      if (!definition) return 'unknown';
+      const paths = pathApi(host);
+      if (!paths.isAbsolute(targetPath) || !host.exists(targetPath)) return 'invalid-path';
+      const matched = detectionMatch(definition, host);
+      if (!matched) return 'unavailable';
+      const workingDirectory = paths.dirname(targetPath);
+      try {
+        if (host.platform === 'darwin') {
+          if (definition.id === 'finder') {
+            host.launch(['/usr/bin/open', '-R', targetPath]);
+          } else if (matched.strategy === 'application' && matched.path) {
+            host.launch([
+              '/usr/bin/open',
+              '-a',
+              matched.path,
+              definition.kind === 'terminal' || definition.kind === 'file-manager' ? workingDirectory : targetPath
+            ]);
+          } else if (matched.path) {
+            host.launch([matched.path, definition.kind === 'terminal' ? workingDirectory : targetPath], {
+              cwd: workingDirectory
+            });
+          } else {
+            return 'unavailable';
+          }
+        } else if (host.platform === 'win32') {
+          const executable = matched.path ?? definition.commands?.[0];
+          if (!executable) return 'unavailable';
+          if (definition.id === 'explorer') host.launch([executable, `/select,${targetPath}`]);
+          else if (definition.kind === 'file-manager') host.launch([executable, workingDirectory]);
+          else if (definition.kind === 'terminal') host.launch([executable], { cwd: workingDirectory });
+          else host.launch([executable, targetPath], { cwd: workingDirectory });
+        } else {
+          const executable = matched.path ?? definition.commands?.[0];
+          if (!executable) return 'unavailable';
+          if (definition.kind === 'file-manager') {
+            host.launch(
+              executable.endsWith('/gio') ? [executable, 'open', workingDirectory] : [executable, workingDirectory]
+            );
+          } else if (definition.kind === 'terminal') host.launch([executable], { cwd: workingDirectory });
+          else host.launch([executable, targetPath], { cwd: workingDirectory });
+        }
+        return 'opened';
+      } catch {
+        return 'failed';
+      }
     }
   };
 }

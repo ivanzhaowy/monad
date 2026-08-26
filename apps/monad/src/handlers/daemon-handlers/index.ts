@@ -246,7 +246,19 @@ export function createDaemonHandlers(deps: DaemonHandlerDeps) {
       };
     }
   };
-  const openWith = createOpenWithDiscovery({ cacheDirectory: join(paths.cache, 'open-with-icons') });
+  const openWithDiscovery = createOpenWithDiscovery({ cacheDirectory: join(paths.cache, 'open-with-icons') });
+  const openWith = {
+    listTargets: openWithDiscovery.listTargets,
+    getIcon: openWithDiscovery.getIcon,
+    openTarget(targetId: string, targetPath: string): { ok: true; targetId: string } {
+      const outcome = openWithDiscovery.openTarget(targetId, targetPath);
+      if (outcome === 'unknown') throw new HandlerError('not_found', `open-with target not found: ${targetId}`);
+      if (outcome === 'unavailable') throw new HandlerError('invalid', `open-with target is unavailable: ${targetId}`);
+      if (outcome === 'invalid-path') throw new HandlerError('forbidden', 'open-with path is not an accessible file');
+      if (outcome === 'failed') throw new HandlerError('internal', `failed to launch open-with target: ${targetId}`);
+      return { ok: true, targetId };
+    }
+  };
 
   // Locale: a single global setting (cfg.locale) resolved against the registered language packs.
   // `set` persists + hot-reloads the i18n gateway so channel/command replies switch immediately;
