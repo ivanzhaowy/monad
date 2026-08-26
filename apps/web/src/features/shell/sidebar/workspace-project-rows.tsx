@@ -15,7 +15,7 @@ import { useCallback, useMemo } from 'react';
 
 import { projectSessionPath } from '#/features/shell/routing/paths';
 import { useProjectViewMode } from '#/features/workspace/use-project-view-mode';
-import { SIDEBAR_INDENTED_ITEM_ROW_CLASS, SIDEBAR_ITEM_ROW_CLASS, SidebarIconActionButton } from './nav-item';
+import { SIDEBAR_ITEM_ROW_CLASS, SidebarIconActionButton } from './nav-item';
 import { projectExperienceAction } from './project-session-experience-actions';
 import { SessionStatusMarker } from './session-attention-marker';
 import { useSidebarSessionShortcutValue } from './sidebar-shortcut-context';
@@ -194,8 +194,14 @@ export function ProjectSessionTreeRow({
         />
       }
       active={active}
-      className={SIDEBAR_INDENTED_ITEM_ROW_CLASS}
+      className={SIDEBAR_ITEM_ROW_CLASS}
       href={projectSessionPath(projectId, session.id)}
+      icon={
+        <span
+          aria-hidden="true"
+          className="size-4 shrink-0"
+        />
+      }
       label={session.title}
       menuActions={sessionMenuActions}
       menuLabel={t('web.sidebar.itemMenu')}

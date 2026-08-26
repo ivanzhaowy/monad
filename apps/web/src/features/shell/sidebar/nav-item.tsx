@@ -12,7 +12,6 @@ const SIDEBAR_ITEM_PADDING_CLASS = 'px-row-x';
 const SIDEBAR_NAV_ITEM_ROW_CLASS = 'h-10 px-row-x';
 export const SIDEBAR_ITEM_LABEL_CLASS = 'min-w-0 flex-1 truncate';
 export const SIDEBAR_ITEM_ROW_CLASS = `${SIDEBAR_ITEM_HEIGHT_CLASS} ${SIDEBAR_ITEM_PADDING_CLASS}`;
-export const SIDEBAR_INDENTED_ITEM_ROW_CLASS = `${SIDEBAR_ITEM_HEIGHT_CLASS} pr-row-x pl-5`;
 const SIDEBAR_ITEM_TEXT_CLASS = 'text-foreground hover:text-foreground';
 export const SIDEBAR_SECONDARY_TEXT_CLASS = 'text-muted-foreground/75 hover:text-muted-foreground';
 export const SIDEBAR_SECTION_TITLE_CLASS = `px-row-x pb-1 font-normal ${SIDEBAR_SECONDARY_TEXT_CLASS} text-[13px] leading-control`;
