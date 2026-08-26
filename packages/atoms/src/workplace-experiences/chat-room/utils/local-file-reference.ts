@@ -42,14 +42,17 @@ export function resolveLocalFileReference(href: string, attachments: readonly Me
   const fragmentIndex = href.indexOf('#');
   const target = fragmentIndex === -1 ? href : href.slice(0, fragmentIndex);
   const fragment = fragmentIndex === -1 ? '' : href.slice(fragmentIndex + 1);
-  const path = normalizeLocalFileTarget(target);
-  const lineMatch = /^L([1-9]\d*)$/.exec(fragment);
+  const normalizedPath = normalizeLocalFileTarget(target);
+  const fragmentLineMatch = /^L([1-9]\d*)$/.exec(fragment);
+  const suffixLineMatch = /^(.*?):([1-9]\d*)(?::[1-9]\d*)?$/.exec(normalizedPath);
+  const path = suffixLineMatch?.[1] || normalizedPath;
+  const lineText = fragmentLineMatch?.[1] ?? suffixLineMatch?.[2];
   const attachment = attachments.find(
     (item): item is MessageAttachmentRef => isMessageAttachmentRef(item) && normalizeLocalFileTarget(item.path) === path
   );
   return {
     ...(attachment ? { attachment } : {}),
-    ...(lineMatch ? { line: Number.parseInt(lineMatch[1] ?? '1', 10) } : {}),
+    ...(lineText ? { line: Number.parseInt(lineText, 10) } : {}),
     path
   };
 }

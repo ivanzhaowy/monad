@@ -1,6 +1,7 @@
 import type { Message } from '../../src/workplace-experiences/experience/types.ts';
 
 import { expect, test } from 'bun:test';
+import { fireEvent, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -14,6 +15,11 @@ import {
   resolveLocalFileReference,
   uniqueImageAttachments
 } from '../../src/workplace-experiences/chat-room/utils/local-file-reference.ts';
+import { setupDomTestEnvironment } from '../dom-test-env.ts';
+
+if (typeof document === 'undefined') await import('../register-dom-first.ts');
+
+setupDomTestEnvironment();
 
 const attachment = {
   id: 'att_100000000000',
@@ -66,6 +72,20 @@ test('local file references resolve absolute paths, file URLs, encoding, and lin
     line: 12,
     path: '/workspace/report.ts'
   });
+  expect(resolveLocalFileReference('/workspace/report.ts:226', [attachment])).toEqual({
+    attachment,
+    line: 226,
+    path: '/workspace/report.ts'
+  });
+  expect(resolveLocalFileReference('file:///workspace/report.ts:226:9', [attachment])).toEqual({
+    attachment,
+    line: 226,
+    path: '/workspace/report.ts'
+  });
+  expect(resolveLocalFileReference('C:\\workspace\\report.ts:42', [])).toEqual({
+    line: 42,
+    path: 'C:\\workspace\\report.ts'
+  });
   expect(resolveLocalFileReference('file:///workspace/report.ts', [attachment])?.attachment).toEqual(attachment);
   expect(resolveLocalFileReference('file:///workspace/report%2Ets#not-a-line', [attachment])).toEqual({
     attachment,
@@ -115,4 +135,19 @@ test('monad:file links stay openable without a registered message attachment', (
     disabled: markup.includes('disabled=""'),
     unavailable: markup.includes('File unavailable')
   }).toEqual({ fileButton: true, disabled: false, unavailable: false });
+});
+
+test('colon line links open the local file at the requested line', () => {
+  const opened: Array<{ line?: number; path: string }> = [];
+  const view = render(
+    createElement(MarkdownWithMentions, {
+      onOpenFilePath: (path, line) => opened.push({ path, line }),
+      text: 'Open [atom-pack.ts](/workspace/atom-pack.ts:226 "monad:file").'
+    })
+  );
+
+  fireEvent.click(view.getByRole('button'));
+
+  expect(opened).toEqual([{ line: 226, path: '/workspace/atom-pack.ts' }]);
+  view.unmount();
 });
