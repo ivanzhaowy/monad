@@ -230,7 +230,7 @@ export function ShellExample({ status = 'completed' }: { status?: ShellStoryStat
           view={view}
         />
       }
-      visualRole={status === 'failed' ? 'error' : 'tool'}
+      visualRole="tool"
     >
       <ShellCard
         copyCommandLabel="Copy command"

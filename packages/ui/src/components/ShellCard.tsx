@@ -47,7 +47,7 @@ export function ShellCard({
           $
         </span>
         <CodeBlock
-          className="min-w-0 flex-1 rounded-none border-0 bg-transparent text-[11px] **:data-[slot=scroll-shadow]:max-h-72 [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:p-0"
+          className="**:data-[slot=scroll-shadow]:scrollbar-none min-w-0 flex-1 rounded-none border-0 bg-transparent text-[11px] **:data-[slot=scroll-shadow]:max-h-72 [&_[data-slot=scroll-shadow]::-webkit-scrollbar]:hidden [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:p-0"
           code={view.command}
           language="bash"
           scrollShadow
