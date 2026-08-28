@@ -1,4 +1,4 @@
-import type { MeshAgentOutputEvent } from '@monad/sdk-atom';
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';
 import type {
   CodexAppServerNotification,
   CodexAppServerResponseItem,
@@ -7,10 +7,11 @@ import type {
   CodexAppServerTurnsPage
 } from './protocol.ts';
 
+import { codexRuntimeState, findCodexRuntimeState } from '@monad/agent-adapter-codex/state';
+
 import { compactObject, parseJsonObject } from '../../shared/adapter-shared.ts';
 import { jsonRpcErrorResponse, jsonRpcRequest } from '../../shared/transports/jsonrpc.ts';
 import { codexSessionUsageFromNotification } from '../session-usage.ts';
-import { codexRuntimeState, findCodexRuntimeState } from './state.ts';
 
 export type CodexJsonRpcResponse = {
   id?: unknown;

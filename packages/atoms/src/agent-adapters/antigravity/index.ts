@@ -1,16 +1,16 @@
-import type { MeshAgentTurnInput, MeshAgentView } from '@monad/protocol';
+import type { AgentTurnInput as MeshAgentTurnInput } from '@monad/agent-protocol';
 import type {
-  MeshAgentLaunchSpec,
-  MeshAgentProcessLaunchPlan,
-  MeshAgentProviderAdapter,
-  MeshAgentSessionRuntimeContext,
+  AgentProcessLaunchPlan as MeshAgentProcessLaunchPlan,
+  AgentSessionRuntimeContext as MeshAgentSessionRuntimeContext,
   SessionEventRuntimeDefinition
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
+import type { MeshAgentView } from '@monad/protocol';
+import type { MeshAgentLaunchSpec, MeshAgentProviderAdapter } from '@monad/sdk-atom';
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { defaultBinProbes, resolveBinary } from '@monad/sdk-atom/bin-probes';
+import { defaultBinProbes, resolveBinary } from '@monad/agent-runtime';
 
 import { hasFlag } from '../shared/adapter-shared.ts';
 import { parseMeshAgentArgumentSupport } from '../shared/argument-support.ts';

@@ -7,7 +7,8 @@
 import type { AcpAgentConfig } from '@monad/environment';
 import type { ChannelIcon, MeshAgentProductIcon, MeshAgentProvider } from '@monad/protocol';
 
-import { type BinProbes, defaultBinProbes } from '#/infra/resolve-binary.ts';
+import { type BinProbes, defaultBinProbes } from '@monad/agent-runtime';
+
 import { findMeshAgentProviderAdapter, listMeshAgentProviderAdapters } from '#/services/mesh-agent/index.ts';
 
 // ACP invites use the vendor's own npx-run bridge package, never the native `codex`/`claude` binary —

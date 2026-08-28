@@ -1,12 +1,12 @@
+import type { AgentSessionEvent as MeshAgentSessionEvent } from '@monad/agent-protocol';
 import type {
-  MeshAgentEventSink,
-  MeshAgentProviderDriver,
-  MeshAgentSessionEvent,
+  AgentEventSink as MeshAgentEventSink,
+  AgentProviderDriver as MeshAgentProviderDriver,
   PerTurnProviderDriver,
   ResidentProviderDriver,
   SessionEventChannelPlan,
   SessionEventRuntimeDefinition
-} from '../../src/index.ts';
+} from '@monad/agent-runtime';
 
 import { expect, test } from 'bun:test';
 

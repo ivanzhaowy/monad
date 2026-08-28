@@ -1,5 +1,5 @@
+import type { AgentSessionEvent as MeshAgentSessionEvent } from '@monad/agent-protocol';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentSessionEvent } from '@monad/sdk-atom';
 
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';

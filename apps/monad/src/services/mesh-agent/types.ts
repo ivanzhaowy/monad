@@ -6,7 +6,6 @@ export type {
   MeshAgentLaunchSpec,
   MeshAgentModelOption,
   MeshAgentModelOptionsProbe,
-  MeshAgentOutputEvent,
   MeshAgentProviderAdapter,
   MeshAgentStartPreflight
 } from '@monad/sdk-atom';

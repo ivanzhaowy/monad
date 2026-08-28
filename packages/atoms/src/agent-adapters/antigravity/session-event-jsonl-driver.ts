@@ -1,11 +1,13 @@
-import type { MeshAgentRuntimeCapabilities } from '@monad/protocol';
 import type {
-  MeshAgentEventSink,
-  MeshAgentOutputEvent,
+  AgentOutputEvent as MeshAgentOutputEvent,
+  AgentRuntimeCapabilities as MeshAgentRuntimeCapabilities
+} from '@monad/agent-protocol';
+import type {
+  AgentEventSink as MeshAgentEventSink,
   PerTurnProviderDriver,
   SessionEventPacket,
   TurnProcessResult
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
 
 interface SessionEventJsonlDriverOptions {
   parseOutput(chunk: string): MeshAgentOutputEvent[];

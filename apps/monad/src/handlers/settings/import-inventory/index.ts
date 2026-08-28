@@ -15,9 +15,9 @@ import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
+import { defaultBinProbes } from '@monad/agent-runtime';
 import { openNativePath } from '@monad/environment';
 
-import { defaultBinProbes } from '#/infra/resolve-binary.ts';
 import { listMeshAgentProviderAdapters } from '#/services/mesh-agent/index.ts';
 
 const MAX_CONFIG_BYTES = 5 * 1024 * 1024;

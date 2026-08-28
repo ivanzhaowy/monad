@@ -1,4 +1,4 @@
-import type { MeshAgentProcessLaunchPlan, SessionEventRuntimeDefinition } from '@monad/sdk-atom';
+import type { AgentProcessLaunchPlan, SessionEventRuntimeDefinition } from './contracts.ts';
 
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ const MAX_ENV_ENTRIES = 256;
 const MAX_ENV_VALUE_BYTES = 32 * 1024;
 
 function fail(message: string): never {
-  throw new Error(`invalid MeshAgent session runtime: ${message}`);
+  throw new Error(`invalid agent session runtime: ${message}`);
 }
 
 function object(value: unknown, label: string): Record<string, unknown> {
@@ -32,7 +32,7 @@ function positiveInteger(value: unknown, label: string, maximum: number): number
   return value as number;
 }
 
-export function validateProcessLaunchPlan(value: unknown): MeshAgentProcessLaunchPlan {
+export function validateProcessLaunchPlan(value: unknown): AgentProcessLaunchPlan {
   const launch = object(value, 'launch plan');
   exactKeys(launch, ['args', 'cwd', 'env'], 'launch plan');
   if (!Array.isArray(launch.args) || launch.args.length > MAX_ARGUMENT_COUNT) {
@@ -56,7 +56,7 @@ export function validateProcessLaunchPlan(value: unknown): MeshAgentProcessLaunc
       }
     }
   }
-  return value as MeshAgentProcessLaunchPlan;
+  return value as AgentProcessLaunchPlan;
 }
 
 function validateStartup(value: unknown): void {

@@ -1,7 +1,7 @@
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';
+import type { SessionEventRuntimeSnapshot } from '@monad/agent-runtime';
 import type { AgentSessionSnapshot, NativeAgentDeliveryId, SessionId } from '@monad/protocol';
-import type { MeshAgentOutputEvent } from '@monad/sdk-atom';
 import type { EventBus } from '#/services/event-bus.ts';
-import type { SessionEventRuntimeSnapshot } from '#/services/mesh-agent/session-event-runtime/types.ts';
 import type { Store } from '#/store/db/index.ts';
 
 import { agentSessionSnapshotSchema } from '@monad/protocol';

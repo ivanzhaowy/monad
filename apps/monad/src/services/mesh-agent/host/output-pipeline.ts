@@ -4,7 +4,7 @@ import type {
   ManagedProjectLoopEventHandler,
   ManagedProjectOutputHandler
 } from '#/services/mesh-agent/host/host-types.ts';
-import type { MeshAgentOutputEvent, MeshAgentProviderAdapter } from '#/services/mesh-agent/types.ts';
+import type { MeshAgentProviderAdapter } from '#/services/mesh-agent/types.ts';
 import type { Store } from '#/store/db/index.ts';
 import type { MeshAgentTargetId } from '#/store/db/mesh-sessions.ts';
 
@@ -262,3 +262,5 @@ export class MeshAgentOutputPipeline {
     }
   }
 }
+
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';

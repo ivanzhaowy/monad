@@ -1,14 +1,12 @@
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { MeshAgentTurnInput } from '@monad/protocol';
+import type { AgentOutputEvent, AgentSessionEvent, AgentTurnInput } from '@monad/agent-protocol';
 import type {
-  MeshAgentEventSink,
-  MeshAgentOutputEvent,
-  MeshAgentSessionEvent,
+  AgentEventSink,
   ResidentProviderDriver,
   SessionEventChannel,
   SessionEventChannelContext,
   SessionEventPacket
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
 
 import { randomUUID } from 'node:crypto';
 
@@ -21,7 +19,7 @@ type PendingControl = {
 };
 
 type ClaudeCodeSessionDriverOptions = {
-  parseOutput(chunk: string): MeshAgentOutputEvent[];
+  parseOutput(chunk: string): AgentOutputEvent[];
   providerSessionRef?: string;
 };
 
@@ -31,13 +29,13 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-function turnText(input: MeshAgentTurnInput): string {
+function turnText(input: AgentTurnInput): string {
   if (input.attachments.length === 0) return input.text;
   const references = input.attachments.map((attachment) => `- ${attachment.name}: ${attachment.path}`).join('\n');
   return `${input.text}\n\nAttachments available in the workspace:\n${references}`;
 }
 
-function userMessage(input: MeshAgentTurnInput): SDKUserMessage {
+function userMessage(input: AgentTurnInput): SDKUserMessage {
   return {
     type: 'user',
     uuid: randomUUID(),
@@ -60,7 +58,7 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
   } as const;
   readonly controls = {
     approvalResolution: false,
-    steer: { send: (input: MeshAgentTurnInput) => this.sendInput(input) },
+    steer: { send: (input: AgentTurnInput) => this.sendInput(input) },
     interrupt: { run: () => this.interrupt() }
   } as const;
 
@@ -101,11 +99,11 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
     return undefined;
   }
 
-  sendTurn(input: MeshAgentTurnInput): Promise<void> {
+  sendTurn(input: AgentTurnInput): Promise<void> {
     return this.sendInput(input);
   }
 
-  async accept(packet: SessionEventPacket, sink: MeshAgentEventSink): Promise<void> {
+  async accept(packet: SessionEventPacket, sink: AgentEventSink): Promise<void> {
     const source = packet.source;
     this.pending[source] += this.decoders[source].decode(packet.bytes, { stream: true });
     if (source === 'stderr') {
@@ -144,7 +142,7 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
     this.channel = undefined;
   }
 
-  private async sendInput(input: MeshAgentTurnInput): Promise<void> {
+  private async sendInput(input: AgentTurnInput): Promise<void> {
     if (!this.channel) throw new Error('Claude Code session channel is unavailable');
     await this.channel.send(`${JSON.stringify(userMessage(input))}\n`);
   }
@@ -210,7 +208,7 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
     return true;
   }
 
-  private async emitOutput(line: string, sink: MeshAgentEventSink): Promise<void> {
+  private async emitOutput(line: string, sink: AgentEventSink): Promise<void> {
     for (const event of this.options.parseOutput(`${line}\n`)) {
       if (event.type === 'session_ref') {
         const providerSessionRef = event.payload.providerSessionRef;
@@ -219,7 +217,7 @@ export class ClaudeCodeSessionDriver implements ResidentProviderDriver {
         }
         continue;
       }
-      await sink.emit(event as MeshAgentSessionEvent);
+      await sink.emit(event as AgentSessionEvent);
     }
   }
 

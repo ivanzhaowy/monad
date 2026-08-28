@@ -5,8 +5,8 @@ import type { DownloadProgress } from '#/services/download.ts';
 
 import { chmodSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveBinary } from '@monad/agent-runtime';
 
-import { resolveBinary } from '#/infra/resolve-binary.ts';
 import { downloadBytes } from '#/services/download.ts';
 
 function obscuraBinaryAssetName(): string {

@@ -1,28 +1,24 @@
 import type {
-  MeshAgentApprovalResolutionRequest,
-  MeshAgentRuntimeCapabilities,
-  MeshAgentTurnInput
-} from '@monad/protocol';
+  AgentApprovalResolution,
+  AgentOutputEvent,
+  AgentRuntimeCapabilities,
+  AgentTurnInput
+} from '@monad/agent-protocol';
 import type {
-  MeshAgentEventSink,
-  MeshAgentSessionRuntimeContext,
+  AgentEventSink,
+  AgentSessionRuntimeContext,
   ResidentProviderDriver,
   SessionEventChannel,
   SessionEventChannelContext,
   SessionEventPacket
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
 import type { CodexAppServerEventContext } from './events.ts';
 
-import {
-  jsonRpcNotification,
-  jsonRpcRequest,
-  jsonRpcResponse,
-  jsonRpcResponseId
-} from '../../shared/transports/jsonrpc.ts';
 import { parseCodexSessionJsonl, recordValue } from './events.ts';
+import { jsonRpcNotification, jsonRpcRequest, jsonRpcResponse, jsonRpcResponseId } from './jsonrpc.ts';
 import { codexRuntimeState } from './state.ts';
 
-const CAPABILITIES: MeshAgentRuntimeCapabilities = {
+const CAPABILITIES: AgentRuntimeCapabilities = {
   input: true,
   steer: true,
   interrupt: true,
@@ -48,7 +44,7 @@ class CodexAppServerRequestError extends Error {
   }
 }
 
-function turnText(input: MeshAgentTurnInput): string {
+function turnText(input: AgentTurnInput): string {
   if (input.attachments.length === 0) return input.text;
   const references = input.attachments.map((attachment) => `- ${attachment.name}: ${attachment.path}`).join('\n');
   return `${input.text}\n\nAttachments available in the workspace:\n${references}`;
@@ -119,7 +115,13 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
   private readonly approvalRequests = new Map<string, Record<string, unknown>>();
   private readonly handle: CodexAppServerEventContext;
 
-  constructor(private readonly context: MeshAgentSessionRuntimeContext) {
+  constructor(
+    private readonly context: AgentSessionRuntimeContext,
+    private readonly parseOutput: (
+      chunk: string,
+      handle: CodexAppServerEventContext
+    ) => AgentOutputEvent[] = parseCodexSessionJsonl
+  ) {
     this.threadId = context.providerSessionRef;
     this.handle = {
       providerSessionRef: context.providerSessionRef ?? null,
@@ -151,11 +153,11 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
     return undefined;
   }
 
-  sendTurn(input: MeshAgentTurnInput): Promise<void> {
+  sendTurn(input: AgentTurnInput): Promise<void> {
     return this.enqueueInput(input, false);
   }
 
-  async accept(packet: SessionEventPacket, sink: MeshAgentEventSink): Promise<void> {
+  async accept(packet: SessionEventPacket, sink: AgentEventSink): Promise<void> {
     if (packet.source === 'stderr') return;
     this.pendingText += this.decoder.decode(packet.bytes, { stream: true });
     const boundary = this.pendingText.lastIndexOf('\n');
@@ -174,7 +176,7 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
       if (method && id !== undefined && isApprovalRequest(method)) {
         this.approvalRequests.set(String(id), message);
       }
-      for (const event of parseCodexSessionJsonl(`${line}\n`, this.handle)) await sink.emit(event);
+      for (const event of this.parseOutput(`${line}\n`, this.handle)) await sink.emit(event);
     }
   }
 
@@ -194,13 +196,13 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
     this.openPromise = undefined;
   }
 
-  private enqueueInput(input: MeshAgentTurnInput, requireActiveTurn: boolean): Promise<void> {
+  private enqueueInput(input: AgentTurnInput, requireActiveTurn: boolean): Promise<void> {
     const job = this.inputTail.then(() => this.deliverInput(input, requireActiveTurn));
     this.inputTail = job.catch(() => undefined);
     return job;
   }
 
-  private async deliverInput(input: MeshAgentTurnInput, requireActiveTurn: boolean): Promise<void> {
+  private async deliverInput(input: AgentTurnInput, requireActiveTurn: boolean): Promise<void> {
     const threadId = await this.requireThreadId();
     const state = codexRuntimeState(this.handle);
     const expectedTurnId = state.currentTurnId;
@@ -295,7 +297,7 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
   private async acceptResponse(
     id: string | number,
     message: Record<string, unknown>,
-    sink: MeshAgentEventSink
+    sink: AgentEventSink
   ): Promise<void> {
     const pending = this.pendingRequests.get(id);
     if (!pending) return;
@@ -379,7 +381,7 @@ export class CodexAppServerDriver implements ResidentProviderDriver {
     await this.request(`thread/${action}`, { threadId }, 'sessionLifecycle');
   }
 
-  private async resolveApproval(resolution: MeshAgentApprovalResolutionRequest): Promise<void> {
+  private async resolveApproval(resolution: AgentApprovalResolution): Promise<void> {
     if (!this.channel) throw new Error('Codex app-server channel is not attached');
     const request = this.approvalRequests.get(resolution.requestId);
     await this.send(

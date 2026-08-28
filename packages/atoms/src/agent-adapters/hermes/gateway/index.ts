@@ -1,4 +1,4 @@
-import type { MeshAgentOutputEvent } from '@monad/sdk-atom';
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';
 import type { GatewayHooks } from '../../gateway/hooks.ts';
 import type {
   GatewayApprovalResolution as MeshAgentApprovalResolution,

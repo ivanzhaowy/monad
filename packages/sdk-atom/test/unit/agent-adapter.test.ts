@@ -1,11 +1,11 @@
+import type { SessionEventRuntimeDefinition } from '@monad/agent-runtime';
 import type { MeshAgentView } from '@monad/protocol';
 import type {
   MeshAgentDiscoveryProbe,
   MeshAgentEventSource,
   MeshAgentProviderAdapter,
   MeshAgentProviderEventContext,
-  MeshAgentSessionRuntimeContext,
-  SessionEventRuntimeDefinition
+  MeshAgentSessionRuntimeContext
 } from '../../src/index.ts';
 
 import { expect, test } from 'bun:test';

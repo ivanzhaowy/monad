@@ -1,20 +1,22 @@
 import type {
+  AgentApprovalResolution as MeshAgentApprovalResolutionRequest,
+  AgentRuntimeCapabilities as MeshAgentRuntimeCapabilities,
+  AgentTurnInput as MeshAgentTurnInput
+} from '@monad/agent-protocol';
+import type {
+  AgentEventSink as MeshAgentEventSink,
+  ResidentProviderDriver,
+  SessionEventChannel,
+  SessionEventChannelContext,
+  SessionEventPacket
+} from '@monad/agent-runtime';
+import type {
   Event,
-  MeshAgentApprovalResolutionRequest,
-  MeshAgentRuntimeCapabilities,
-  MeshAgentTurnInput,
   MonadAppServerRequest,
   MonadAppServerResponse,
   NativeAgentManagedMcpServer,
   SessionId
 } from '@monad/protocol';
-import type {
-  MeshAgentEventSink,
-  ResidentProviderDriver,
-  SessionEventChannel,
-  SessionEventChannelContext,
-  SessionEventPacket
-} from '@monad/sdk-atom';
 
 import {
   eventSchema,

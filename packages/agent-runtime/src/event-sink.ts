@@ -1,21 +1,21 @@
-import type { MeshAgentEventSink, MeshAgentSessionEvent, SessionEventPacket } from '@monad/sdk-atom';
+import type { AgentSessionEvent } from '@monad/agent-protocol';
+import type { AgentEventSink, SessionEventPacket } from './contracts.ts';
 
-import { MESH_AGENT_OUTPUT_SNAPSHOT_MAX } from '@monad/protocol';
-import { meshAgentOutputEventSchema } from '@monad/sdk-atom';
+import { agentOutputEventSchema } from '@monad/agent-protocol';
 
-export const SESSION_EVENT_MAX_PACKET_BYTES = MESH_AGENT_OUTPUT_SNAPSHOT_MAX;
+export const SESSION_EVENT_MAX_PACKET_BYTES = 256 * 1024;
 export const SESSION_EVENT_MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const DEFAULT_MAX_EVENTS_PER_PACKET = 256;
 
 interface BoundedSessionEventIngressOptions {
-  consume(event: MeshAgentSessionEvent): Promise<void>;
+  consume(event: AgentSessionEvent): Promise<void>;
   onCancel?(error: Error): void;
   maxPacketBytes?: number;
   maxEventsPerPacket?: number;
   maxQueuedBytes?: number;
 }
 
-type DriverAccept = (packet: SessionEventPacket, sink: MeshAgentEventSink) => Promise<void>;
+type DriverAccept = (packet: SessionEventPacket, sink: AgentEventSink) => Promise<void>;
 
 function errorOf(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
@@ -32,7 +32,7 @@ function validatePacket(packet: SessionEventPacket, maxPacketBytes: number): voi
   }
 }
 
-function validateEvent(event: MeshAgentSessionEvent): MeshAgentSessionEvent {
+function validateEvent(event: AgentSessionEvent): AgentSessionEvent {
   if (event?.type === 'provider_session_identified') {
     const payload = event.payload as Record<string, unknown> | undefined;
     if (
@@ -45,13 +45,13 @@ function validateEvent(event: MeshAgentSessionEvent): MeshAgentSessionEvent {
     }
     return event;
   }
-  const parsed = meshAgentOutputEventSchema.safeParse(event);
-  if (!parsed.success) throw new Error('normalized MeshAgent session event is invalid');
+  const parsed = agentOutputEventSchema.safeParse(event);
+  if (!parsed.success) throw new Error('normalized agent session event is invalid');
   return parsed.data;
 }
 
 export class BoundedSessionEventIngress {
-  private readonly consume: (event: MeshAgentSessionEvent) => Promise<void>;
+  private readonly consume: (event: AgentSessionEvent) => Promise<void>;
   private readonly onCancel?: (error: Error) => void;
   private readonly maxPacketBytes: number;
   private readonly maxEventsPerPacket: number;
@@ -97,7 +97,7 @@ export class BoundedSessionEventIngress {
   private async acceptPacket(packet: SessionEventPacket, accept: DriverAccept): Promise<void> {
     let eventCount = 0;
     let eventTail = Promise.resolve();
-    const sink: MeshAgentEventSink = {
+    const sink: AgentEventSink = {
       emit: async (candidate) => {
         if (this.failure) throw this.failure;
         eventCount += 1;

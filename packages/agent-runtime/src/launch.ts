@@ -1,4 +1,4 @@
-import type { EncodedTurnInput, MeshAgentProcessLaunchPlan } from '@monad/sdk-atom';
+import type { AgentProcessLaunchPlan, EncodedTurnInput } from './contracts.ts';
 
 import { isAbsolute, relative, resolve } from 'node:path';
 
@@ -18,11 +18,11 @@ export interface MaterializedProcessLaunch {
 interface ProcessLaunchArgs {
   executable: string;
   allowedWorkingRoot: string;
-  plan: MeshAgentProcessLaunchPlan;
+  plan: AgentProcessLaunchPlan;
 }
 
 function invalid(message: string): never {
-  throw new Error(`invalid MeshAgent process launch: ${message}`);
+  throw new Error(`invalid agent process launch: ${message}`);
 }
 
 export function materializeProcessLaunch(args: ProcessLaunchArgs): MaterializedProcessLaunch {

@@ -1,5 +1,5 @@
+import type { AgentSessionEvent as MeshAgentSessionEvent } from '@monad/agent-protocol';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentSessionEvent } from '@monad/sdk-atom';
 import type { GatewayRuntimeHandle } from '../../src/agent-adapters/gateway/runtime.ts';
 
 import { expect, test } from 'bun:test';

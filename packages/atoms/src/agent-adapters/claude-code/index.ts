@@ -5,21 +5,20 @@ import type {
   SDKSystemMessage,
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk';
-import type { MeshAgentView } from '@monad/protocol';
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';
 import type {
-  MeshAgentLaunchSpec,
-  MeshAgentManagedRuntimeContext,
-  MeshAgentOutputEvent,
-  MeshAgentProviderAdapter,
-  MeshAgentSessionRuntimeContext,
+  AgentSessionRuntimeContext as MeshAgentSessionRuntimeContext,
   SessionEventRuntimeDefinition
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
+import type { MeshAgentView } from '@monad/protocol';
+import type { MeshAgentLaunchSpec, MeshAgentManagedRuntimeContext, MeshAgentProviderAdapter } from '@monad/sdk-atom';
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
+import { createClaudeCodeSessionRuntimeFromArgs } from '@monad/agent-adapter-claude-code';
+import { defaultBinProbes, resolveBinary } from '@monad/agent-runtime';
 import { MeshAgentError } from '@monad/sdk-atom';
-import { defaultBinProbes, resolveBinary } from '@monad/sdk-atom/bin-probes';
 
 import { createClaudeCodeSettingsImport } from '../settings-import/index.ts';
 import {
@@ -39,7 +38,6 @@ export { createClaudeSdkEventPageReader, createClaudeSdkHistoryOutputReader } fr
 
 import { CLAUDE_CODE_SUPPORTED_MODELS, listClaudeModelOptions } from './model-options.ts';
 import { claudeCodeObservationProjection } from './observation.ts';
-import { ClaudeCodeSessionDriver } from './session-runtime.ts';
 import { readClaudeSessionUsage } from './session-usage.ts';
 
 // `-p`/`--print` (non-interactive/headless mode) + `--input-format`/`--output-format stream-json` —
@@ -302,7 +300,7 @@ function createClaudeSessionRuntime(
     args.push('--settings', JSON.stringify({ fastMode: true }));
   }
   const immutableInstructions = context.startInput?.immutableInstructions;
-  if (immutableInstructions && !args.includes('--append-system-prompt-file')) {
+  if (immutableInstructions?.file && !args.includes('--append-system-prompt-file')) {
     args.push('--append-system-prompt-file', immutableInstructions.file);
   }
   args = allowManagedBridgeTools(args, !!immutableInstructions);
@@ -310,25 +308,7 @@ function createClaudeSessionRuntime(
   args = [...args, ...claudeExtraWorkingPathArgs(context.extraWorkingPaths)];
   args = [...args, ...(context.mcpConfigArgs ?? [])];
   args = withClaudeThinkingDisplayArgs(args, agent.adapterSettings?.showThinkingSummary !== false);
-  const buildLaunch = (providerSessionRef?: string) => ({
-    args: [...args, ...(providerSessionRef ? ['--resume', providerSessionRef] : [])],
-    cwd: context.workingPath,
-    ...(context.env || agent.env ? { env: { ...(agent.env ?? {}), ...(context.env ?? {}) } } : {})
-  });
-  return {
-    plan: {
-      processModel: 'resident',
-      launch: buildLaunch(),
-      buildLaunch: ({ providerSessionRef }) => buildLaunch(providerSessionRef),
-      channel: { kind: 'child-stdio' },
-      startup: { timeoutMs: 20_000 },
-      suspend: { idleTimeoutMs: 300_000 }
-    },
-    driver: new ClaudeCodeSessionDriver({
-      parseOutput: parseClaudeStreamJson,
-      providerSessionRef: context.providerSessionRef
-    })
-  };
+  return createClaudeCodeSessionRuntimeFromArgs({ ...agent, args }, context, parseClaudeStreamJson);
 }
 
 export const claudeCodeMeshAgentAdapter: MeshAgentProviderAdapter = {

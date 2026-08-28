@@ -1,7 +1,12 @@
+import type {
+  AgentSessionRuntimeContext as MeshAgentSessionRuntimeContext,
+  SessionEventRuntimeDefinition
+} from '@monad/agent-runtime';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentSessionRuntimeContext, SessionEventRuntimeDefinition } from '@monad/sdk-atom';
 
-import { CodexAppServerDriver } from './app-server/driver.ts';
+import { createCodexSessionRuntimeFromLaunch } from '@monad/agent-adapter-codex';
+
+import { parseCodexSessionJsonl } from './app-server/events.ts';
 import { buildCodexSessionLaunch } from './launch.ts';
 
 export const CODEX_APP_SERVER_IDLE_TIMEOUT_MS = 300_000;
@@ -23,14 +28,5 @@ export function createCodexSessionRuntime(
       mcpConfigArgs: context.mcpConfigArgs
     }
   );
-  return {
-    plan: {
-      processModel: 'resident',
-      launch,
-      channel: { kind: 'child-stdio' },
-      startup: { timeoutMs: 20_000 },
-      suspend: { idleTimeoutMs: CODEX_APP_SERVER_IDLE_TIMEOUT_MS }
-    },
-    driver: new CodexAppServerDriver(context)
-  };
+  return createCodexSessionRuntimeFromLaunch(launch, context, parseCodexSessionJsonl);
 }

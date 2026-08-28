@@ -1,6 +1,6 @@
+import type { BinProbes } from '@monad/agent-runtime';
 import type { MeshAgentConfig } from '@monad/environment';
 import type { MeshAgentPresetView, MeshAgentProvider, MeshAgentView } from '@monad/protocol';
-import type { BinProbes } from '#/infra/resolve-binary.ts';
 import type { MeshAgentProbeResult, MeshAgentProbeRunner } from '#/services/mesh-agent/probe-batch.ts';
 import type {
   MeshAgentArgumentSupport,
@@ -10,7 +10,8 @@ import type {
   MeshAgentProviderAdapter
 } from '#/services/mesh-agent/types.ts';
 
-import { defaultBinProbes } from '#/infra/resolve-binary.ts';
+import { defaultBinProbes } from '@monad/agent-runtime';
+
 import { meshAgentProbeKey, runMeshAgentProbe, runMeshAgentProbeBatch } from '#/services/mesh-agent/probe-batch.ts';
 
 export type { MeshAgentLaunchSpec, MeshAgentProviderAdapter } from '#/services/mesh-agent/types.ts';

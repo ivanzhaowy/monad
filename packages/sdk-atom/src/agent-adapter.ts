@@ -1,4 +1,10 @@
 import type {
+  AgentSessionRuntimeContext,
+  AgentSessionStartInput,
+  BinProbes,
+  SessionEventRuntimeDefinition
+} from '@monad/agent-runtime';
+import type {
   AdapterMigrationApplyRequest,
   AdapterMigrationApplyResult,
   AdapterMigrationCandidate,
@@ -16,17 +22,11 @@ import type {
   MeshAgentProvider,
   MeshAgentSessionUsage,
   MeshAgentSetting,
-  MeshAgentTurnInput,
   MeshAgentUsageRecord,
   MeshAgentView,
   MeshRawEventPage,
   NativeAgentManagedMcpServer
 } from '@monad/protocol';
-import type { BinProbes } from './bin-probes.ts';
-import type { SessionEventRuntimeDefinition } from './mesh-agent-session-runtime.ts';
-
-import { meshAgentSessionUsageSchema } from '@monad/protocol';
-import { z } from 'zod';
 
 export type MeshAgentErrorCode =
   | 'provider_not_installed'
@@ -96,19 +96,9 @@ export type MeshAgentStartPreflight =
       reason: string;
     };
 
-export interface MeshAgentSessionRuntimeContext {
-  workingPath: string;
-  extraWorkingPaths?: string[];
-  providerSessionRef?: string;
+export interface MeshAgentSessionRuntimeContext extends AgentSessionRuntimeContext {
   startInput?: MeshAgentSessionStartInput;
-  skipProviderApprovals?: boolean;
-  mcpConfigArgs?: string[];
   managedMcpServer?: NativeAgentManagedMcpServer;
-  env?: Record<string, string>;
-  modelName?: string;
-  modelId?: string;
-  reasoningEffort?: string;
-  speed?: 'standard' | 'fast';
 }
 
 export interface MeshAgentImmutableInstructions {
@@ -116,111 +106,9 @@ export interface MeshAgentImmutableInstructions {
   file: string;
 }
 
-export interface MeshAgentSessionStartInput {
+export interface MeshAgentSessionStartInput extends AgentSessionStartInput {
   immutableInstructions?: MeshAgentImmutableInstructions;
-  initialTurn: MeshAgentTurnInput;
 }
-
-export interface MeshAgentOutputEvent {
-  type:
-    | 'approval_requested'
-    | 'approval_resolved'
-    | 'agent_message'
-    | 'connection_required'
-    | 'event_page'
-    | 'provider_error'
-    | 'session_usage_updated'
-    | 'session_ref'
-    | 'tool_call'
-    | 'tool_result'
-    | 'web_search_result';
-  payload: Record<string, unknown>;
-}
-
-const requestIdSchema = z.union([z.string().min(1), z.number()]);
-const meshAgentOutputPayloadBase = z.object({}).catchall(z.unknown());
-
-export const meshAgentOutputEventSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('session_usage_updated'),
-    payload: meshAgentSessionUsageSchema
-  }),
-  z.object({
-    type: z.literal('session_ref'),
-    payload: meshAgentOutputPayloadBase.extend({
-      providerSessionRef: z.string().min(1)
-    })
-  }),
-  z.object({
-    type: z.literal('agent_message'),
-    payload: meshAgentOutputPayloadBase.extend({
-      text: z.string(),
-      final: z.boolean().optional()
-    })
-  }),
-  // `callId` is the only link between a call and its result. An adapter that emits the two halves
-  // as separate events must supply it on both; consumers pair strictly by this id and never infer
-  // a pairing from arrival order. Omit it and the two halves render as unrelated cards.
-  z.object({
-    type: z.literal('tool_call'),
-    payload: meshAgentOutputPayloadBase.extend({
-      callId: z.union([z.string().min(1), z.number()]).optional(),
-      tool: z.string().min(1).optional(),
-      input: z.unknown().optional()
-    })
-  }),
-  z.object({
-    type: z.literal('tool_result'),
-    payload: meshAgentOutputPayloadBase.extend({
-      callId: z.union([z.string().min(1), z.number()]).optional(),
-      output: z.unknown().optional()
-    })
-  }),
-  z.object({
-    type: z.literal('web_search_result'),
-    payload: meshAgentOutputPayloadBase.extend({
-      callId: z.union([z.string().min(1), z.number()]).optional(),
-      status: z.string().optional()
-    })
-  }),
-  z.object({
-    type: z.literal('connection_required'),
-    payload: meshAgentOutputPayloadBase.extend({
-      code: z.string().min(1).optional(),
-      reason: z.string().min(1)
-    })
-  }),
-  z.object({
-    type: z.literal('provider_error'),
-    payload: meshAgentOutputPayloadBase.extend({
-      responseId: z.union([z.string().min(1), z.number()]).optional(),
-      code: z.union([z.string().min(1), z.number()]).optional(),
-      message: z.string().min(1)
-    })
-  }),
-  z.object({
-    type: z.literal('event_page'),
-    payload: meshAgentOutputPayloadBase.extend({
-      responseId: z.union([z.string().min(1), z.number()]),
-      items: z.array(z.unknown()),
-      nextCursor: z.string().nullable(),
-      backwardsCursor: z.string().nullable()
-    })
-  }),
-  z.object({
-    type: z.literal('approval_requested'),
-    payload: meshAgentOutputPayloadBase.extend({
-      requestId: requestIdSchema,
-      kind: z.string().min(1)
-    })
-  }),
-  z.object({
-    type: z.literal('approval_resolved'),
-    payload: meshAgentOutputPayloadBase.extend({
-      requestId: requestIdSchema
-    })
-  })
-]);
 
 export interface MeshAgentProviderEventContext {
   providerSessionRef: string;

@@ -1,5 +1,6 @@
+import type { AgentProcessLaunchPlan as MeshAgentProcessLaunchPlan } from '@monad/agent-runtime';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentLaunchSpec, MeshAgentModelOption, MeshAgentProcessLaunchPlan } from '@monad/sdk-atom';
+import type { MeshAgentLaunchSpec, MeshAgentModelOption } from '@monad/sdk-atom';
 
 import { homedir } from 'node:os';
 

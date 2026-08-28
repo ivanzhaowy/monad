@@ -1,5 +1,6 @@
+import type { AgentSessionEvent as MeshAgentSessionEvent } from '@monad/agent-protocol';
+import type { ResidentProviderDriver } from '@monad/agent-runtime';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentSessionEvent, ResidentProviderDriver } from '@monad/sdk-atom';
 
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -1,0 +1,19 @@
+{
+  "name": "@monad/agent-protocol",
+  "version": "0.1.7",
+  "dependencies": {
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@monad/tsconfig": "workspace:*"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "license": "MIT",
+  "module": "src/index.ts",
+  "scripts": {
+    "typecheck": "bun ../../scripts/quiet-run.ts tsc --noEmit"
+  },
+  "type": "module"
+}

@@ -1,5 +1,9 @@
+import type {
+  AgentSessionRuntimeContext as MeshAgentSessionRuntimeContext,
+  PerTurnProviderDriver
+} from '@monad/agent-runtime';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentProviderAdapter, MeshAgentSessionRuntimeContext, PerTurnProviderDriver } from '@monad/sdk-atom';
+import type { MeshAgentProviderAdapter } from '@monad/sdk-atom';
 import type { LiveMeshSession } from '#/services/mesh-agent/host/host-types.ts';
 
 import { expect, test } from 'bun:test';

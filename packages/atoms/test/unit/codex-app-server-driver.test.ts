@@ -1,8 +1,7 @@
-import type { MeshAgentEventSink, SessionEventPacket } from '@monad/sdk-atom';
+import type { AgentEventSink as MeshAgentEventSink, SessionEventPacket } from '@monad/agent-runtime';
 
 import { expect, test } from 'bun:test';
-
-import { CodexAppServerDriver } from '../../src/agent-adapters/codex/app-server/driver.ts';
+import { CodexAppServerDriver } from '@monad/agent-adapter-codex/driver';
 
 function packet(line: string): SessionEventPacket {
   return { bytes: new TextEncoder().encode(`${line}\n`), source: 'stdout', receivedAt: new Date().toISOString() };

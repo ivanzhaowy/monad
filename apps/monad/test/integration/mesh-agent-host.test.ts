@@ -1,5 +1,6 @@
+import type { AgentSessionStartInput as MeshAgentSessionStartInput, PerTurnProviderDriver } from '@monad/agent-runtime';
 import type { MeshAgentView } from '@monad/protocol';
-import type { MeshAgentProviderAdapter, MeshAgentSessionStartInput, PerTurnProviderDriver } from '@monad/sdk-atom';
+import type { MeshAgentProviderAdapter } from '@monad/sdk-atom';
 import type { MeshFixtureTap } from '#/services/mesh-agent/fixture-tap.ts';
 
 import { expect, test } from 'bun:test';

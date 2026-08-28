@@ -1,4 +1,9 @@
 import type {
+  PerTurnProviderDriver,
+  ResidentProviderDriver,
+  SessionEventRuntimeActivation
+} from '@monad/agent-runtime';
+import type {
   MeshAgentView,
   MeshSessionId,
   ProjectMember,
@@ -6,8 +11,7 @@ import type {
   SessionId,
   WorkplaceProject
 } from '@monad/protocol';
-import type { MeshAgentProviderAdapter, PerTurnProviderDriver, ResidentProviderDriver } from '@monad/sdk-atom';
-import type { SessionEventRuntimeActivation } from '#/services/mesh-agent/session-event-runtime/types.ts';
+import type { MeshAgentProviderAdapter } from '@monad/sdk-atom';
 import type { MeshSessionUpsert } from '#/store/db/mesh-sessions.ts';
 
 import { afterEach, expect, test } from 'bun:test';

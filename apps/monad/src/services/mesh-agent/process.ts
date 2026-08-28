@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { killAgentProcess } from '@monad/agent-runtime';
 import { z } from 'zod';
 
 type MeshAgentKillFn = (pid: number, signal: NodeJS.Signals) => void;
@@ -12,18 +13,6 @@ function taskkillTree(pid: number): void {
   if (result.exitCode !== 0) throw new Error(`taskkill failed with code ${result.exitCode}`);
 }
 
-function isMissingProcessError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ESRCH';
-}
-
-function killIfPresent(pid: number, signal: NodeJS.Signals, kill: MeshAgentKillFn): void {
-  try {
-    kill(pid, signal);
-  } catch (error) {
-    if (!isMissingProcessError(error)) throw error;
-  }
-}
-
 export function killMeshAgentProcess(
   pid: number | undefined,
   signal: NodeJS.Signals = 'SIGTERM',
@@ -31,27 +20,7 @@ export function killMeshAgentProcess(
   platform: NodeJS.Platform = process.platform,
   treeKill: MeshAgentTreeKillFn = taskkillTree
 ): void {
-  if (pid === undefined || pid <= 0) return;
-  if (platform === 'win32') {
-    try {
-      treeKill(pid);
-      return;
-    } catch {
-      // taskkill unavailable — fall back to a direct pid kill (leader only)
-    }
-    killIfPresent(pid, signal, kill);
-    return;
-  }
-  try {
-    // Native-cli processes are spawned detached, so pid is its own group leader; negate to signal
-    // the whole group (the CLI + anything it spawned).
-    kill(-pid, signal);
-    return;
-  } catch (error) {
-    if (isMissingProcessError(error)) return;
-    // fall through to direct pid kill
-  }
-  killIfPresent(pid, signal, kill);
+  killAgentProcess(pid, signal, kill, platform, treeKill);
 }
 
 /** Reconciliation registry of detached MeshAgent pids, persisted so a crashed daemon can reap the

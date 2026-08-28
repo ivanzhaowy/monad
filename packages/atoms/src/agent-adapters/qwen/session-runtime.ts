@@ -1,11 +1,14 @@
-import type { MeshAgentRuntimeCapabilities, MeshAgentTurnInput } from '@monad/protocol';
 import type {
-  MeshAgentEventSink,
+  AgentRuntimeCapabilities as MeshAgentRuntimeCapabilities,
+  AgentTurnInput as MeshAgentTurnInput
+} from '@monad/agent-protocol';
+import type {
+  AgentEventSink as MeshAgentEventSink,
   ResidentProviderDriver,
   SessionEventChannel,
   SessionEventChannelContext,
   SessionEventPacket
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
 import type { QwenStreamJsonContext } from './stream-json.ts';
 
 import { parseQwenStreamJson } from './stream-json.ts';

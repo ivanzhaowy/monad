@@ -1,6 +1,7 @@
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';
 import type { Logger } from '@monad/logger';
 import type { MeshAgentSessionUsage, MeshAgentView, MeshSessionId, MeshSessionView, ProjectId } from '@monad/protocol';
-import type { MeshAgentOutputEvent, MeshAgentProviderAdapter } from '#/services/mesh-agent/types.ts';
+import type { MeshAgentProviderAdapter } from '#/services/mesh-agent/types.ts';
 import type { MeshSessionRow } from '#/store/db/index.ts';
 import type { MeshAgentTargetId } from '#/store/db/mesh-sessions.ts';
 import type { MeshFixtureTap } from '../fixture-tap.ts';
@@ -15,14 +16,13 @@ import type {
 
 import { realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
+import { BunSessionEventRuntimeResourceFactory, SessionEventRuntimeExecutor } from '@monad/agent-runtime';
 import { meshAgentSessionUsageSchema, newId } from '@monad/protocol';
 
 import { MeshAgentError } from '../errors.ts';
 import { getMeshAgentProviderAdapter, resolveMeshAgentCapabilities, resolveMeshAgentExecutable } from '../index.ts';
 import { cleanupManagedProjectRuntimeToken, prepareManagedProjectRuntime } from '../managed-project.ts';
 import { resolveMeshAgentManagedServerUrl } from '../managed-server-url.ts';
-import { BunSessionEventRuntimeResourceFactory } from '../session-event-runtime/bun-resource-factory.ts';
-import { SessionEventRuntimeExecutor } from '../session-event-runtime/executor.ts';
 import { createRawStreamDecoders } from '../stream-decoder.ts';
 import { MeshAgentEventLog } from './event-log.ts';
 import { toView } from './host-helpers.ts';

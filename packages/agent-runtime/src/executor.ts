@@ -1,12 +1,13 @@
 import type {
-  MeshAgentApprovalResolutionRequest,
-  MeshAgentRuntimeCapabilities,
-  MeshAgentTurnInput,
-  MeshConnectionCondition,
-  MeshExecutionActivity,
-  MeshSessionLifecycle
-} from '@monad/protocol';
-import type { MeshAgentProviderDriver, MeshAgentSessionEvent, SessionEventRuntimeDefinition } from '@monad/sdk-atom';
+  AgentApprovalResolution as MeshAgentApprovalResolutionRequest,
+  AgentRuntimeCapabilities as MeshAgentRuntimeCapabilities,
+  AgentSessionEvent as MeshAgentSessionEvent,
+  AgentTurnInput as MeshAgentTurnInput,
+  AgentConnectionCondition as MeshConnectionCondition,
+  AgentExecutionActivity as MeshExecutionActivity,
+  AgentSessionLifecycle as MeshSessionLifecycle
+} from '@monad/agent-protocol';
+import type { AgentProviderDriver as MeshAgentProviderDriver, SessionEventRuntimeDefinition } from './contracts.ts';
 import type {
   SessionEventRuntimeActivation,
   SessionEventRuntimeCallbacks,
@@ -14,7 +15,10 @@ import type {
   SessionEventRuntimeSnapshot
 } from './types.ts';
 
-import { meshAgentRuntimeCapabilitiesSchema, meshAgentTurnInputSchema } from '@monad/protocol';
+import {
+  agentRuntimeCapabilitiesSchema as meshAgentRuntimeCapabilitiesSchema,
+  agentTurnInputSchema as meshAgentTurnInputSchema
+} from '@monad/agent-protocol';
 
 import { BoundedSessionEventIngress } from './event-sink.ts';
 import { materializeProcessLaunch, materializeTurnLaunch } from './launch.ts';
@@ -45,7 +49,7 @@ type ResidentTurnSettlement = {
   resolve(): void;
 };
 
-export class SessionEventRuntimeExecutor {
+export class AgentSessionRuntimeExecutor {
   private readonly definition: SessionEventRuntimeDefinition;
   private readonly executable: string;
   private readonly allowedWorkingRoot: string;
@@ -106,7 +110,7 @@ export class SessionEventRuntimeExecutor {
     initialTurn?: MeshAgentTurnInput,
     options?: { waitForInitialTurnSettlement?: boolean }
   ): Promise<SessionEventRuntimeSnapshot> {
-    if (this.lifecycle.state !== 'starting') throw new Error('MeshAgent session runtime has already been opened');
+    if (this.lifecycle.state !== 'starting') throw new Error('agent session runtime has already been opened');
     if (this.definition.plan.processModel === 'per-turn') {
       const ready = await this.definition.driver.openSession({
         workingPath: this.workingPath,
@@ -146,16 +150,16 @@ export class SessionEventRuntimeExecutor {
     input: MeshAgentTurnInput,
     options?: { waitForPriorSettlement?: boolean; waitForSettlement?: boolean }
   ): Promise<void> {
-    if (this.lifecycle.state !== 'active') return Promise.reject(new Error('MeshAgent session is not active'));
+    if (this.lifecycle.state !== 'active') return Promise.reject(new Error('agent session is not active'));
     const parsed = meshAgentTurnInputSchema.parse(input);
     if (this.definition.plan.processModel === 'resident') {
       const run = async () => {
         if (options?.waitForPriorSettlement) await this.waitForResidentTurnSettlements();
-        if (this.lifecycle.state !== 'active') throw new Error('MeshAgent session is not active');
+        if (this.lifecycle.state !== 'active') throw new Error('agent session is not active');
         this.clearIdleTimer();
         await this.ensureResidentActive();
         const activation = this.activation;
-        if (!activation) throw new Error('MeshAgent resident session failed to activate');
+        if (!activation) throw new Error('resident agent session failed to activate');
         this.activity = {
           state: 'running',
           pid: activation.process.pid,
@@ -358,6 +362,7 @@ export class SessionEventRuntimeExecutor {
     await this.consumeEvent(event);
     if (
       (event.type === 'agent_message' && event.payload.final === true) ||
+      event.type === 'turn_completed' ||
       event.type === 'provider_error' ||
       event.type === 'connection_required'
     )
@@ -509,7 +514,7 @@ export class SessionEventRuntimeExecutor {
 
   private residentDriver(): Extract<SessionEventRuntimeDefinition, { plan: { processModel: 'resident' } }>['driver'] {
     if (this.definition.plan.processModel !== 'resident') {
-      throw new Error('MeshAgent session runtime is not resident');
+      throw new Error('agent session runtime is not resident');
     }
     return this.definition.driver as Extract<
       SessionEventRuntimeDefinition,
@@ -672,3 +677,6 @@ export class SessionEventRuntimeExecutor {
     }
   }
 }
+
+/** @deprecated Use AgentSessionRuntimeExecutor. */
+export { AgentSessionRuntimeExecutor as SessionEventRuntimeExecutor };

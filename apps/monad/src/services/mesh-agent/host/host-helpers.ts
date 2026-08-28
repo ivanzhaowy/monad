@@ -1,3 +1,5 @@
+import type { AgentOutputEvent as MeshAgentOutputEvent } from '@monad/agent-protocol';
+import type { SessionEventRuntimeSnapshot } from '@monad/agent-runtime';
 import type {
   MeshAgentRuntimeCapabilities,
   MeshExecutionActivity,
@@ -6,8 +8,6 @@ import type {
   MeshSessionView,
   SessionId
 } from '@monad/protocol';
-import type { SessionEventRuntimeSnapshot } from '#/services/mesh-agent/session-event-runtime/types.ts';
-import type { MeshAgentOutputEvent } from '#/services/mesh-agent/types.ts';
 import type { MeshSessionRow } from '#/store/db/index.ts';
 
 import { getMeshAgentProviderAdapter } from '#/services/mesh-agent/index.ts';

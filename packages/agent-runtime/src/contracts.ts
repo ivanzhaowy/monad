@@ -1,10 +1,11 @@
 import type {
-  MeshAgentApprovalResolutionRequest,
-  MeshAgentRuntimeCapabilities,
-  MeshAgentRuntimeFailure,
-  MeshAgentTurnInput
-} from '@monad/protocol';
-import type { MeshAgentOutputEvent } from './agent-adapter.ts';
+  AgentApprovalResolution,
+  AgentOutputEvent,
+  AgentRuntimeCapabilities,
+  AgentRuntimeFailure,
+  AgentSessionEvent,
+  AgentTurnInput
+} from '@monad/agent-protocol';
 
 export type SessionEventChannelPlan =
   | { kind: 'child-stdio' }
@@ -18,10 +19,77 @@ export type SessionEventChannelPlan =
     }
   | { kind: 'unix-socket'; endpoint: 'daemon-runtime' };
 
-export interface MeshAgentProcessLaunchPlan {
+export interface AgentProcessLaunchPlan {
   args: readonly string[];
   cwd: string;
   env?: Readonly<Record<string, string>>;
+}
+
+export interface AgentImmutableInstructions {
+  text: string;
+  file?: string;
+}
+
+export interface AgentSessionStartInput {
+  immutableInstructions?: AgentImmutableInstructions;
+  initialTurn: AgentTurnInput;
+}
+
+export interface AgentSessionRuntimeContext {
+  workingPath: string;
+  extraWorkingPaths?: string[];
+  providerSessionRef?: string;
+  startInput?: AgentSessionStartInput;
+  skipProviderApprovals?: boolean;
+  mcpConfigArgs?: string[];
+  env?: Record<string, string>;
+  modelName?: string;
+  modelId?: string;
+  reasoningEffort?: string;
+  speed?: 'standard' | 'fast';
+}
+
+export interface AgentRuntimeConfig {
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+  adapterSettings?: Record<string, string | boolean>;
+}
+
+export type AgentAuthState = 'authenticated' | 'unauthenticated' | 'unknown';
+
+export interface AgentLaunchSpec {
+  argv: string[];
+  cwd: string;
+  env?: Record<string, string>;
+}
+
+export interface AgentInstallation {
+  installed: boolean;
+  command: string;
+  resolvedBinPath?: string;
+  installHint?: string;
+  installUrl?: string;
+}
+
+export interface AgentAdapterCapabilities {
+  input: boolean;
+  steer: boolean;
+  interrupt: boolean;
+  approvalProxy: boolean;
+  resume: boolean;
+  sessionLifecycle: boolean;
+}
+
+export interface AgentAdapter {
+  id: string;
+  label: string;
+  capabilities: AgentAdapterCapabilities;
+  detect(): AgentInstallation;
+  createSessionRuntime(agent: AgentRuntimeConfig, context: AgentSessionRuntimeContext): SessionEventRuntimeDefinition;
+  buildAuthLaunch(agent: AgentRuntimeConfig): AgentLaunchSpec;
+  buildAuthStatusLaunch(agent: AgentRuntimeConfig): AgentLaunchSpec;
+  parseAuthStatus(output: string, exitCode: number | null): AgentAuthState;
 }
 
 export interface StartupPolicy {
@@ -44,8 +112,8 @@ export type EncodedTurnInput =
 
 export interface ResidentSessionEventPlan {
   processModel: 'resident';
-  launch: MeshAgentProcessLaunchPlan;
-  buildLaunch?(context: { providerSessionRef?: string }): MeshAgentProcessLaunchPlan;
+  launch: AgentProcessLaunchPlan;
+  buildLaunch?(context: { providerSessionRef?: string }): AgentProcessLaunchPlan;
   channel: SessionEventChannelPlan;
   startup: StartupPolicy;
   reconnect?: ReconnectPolicy;
@@ -54,8 +122,8 @@ export interface ResidentSessionEventPlan {
 
 export interface PerTurnSessionEventPlan {
   processModel: 'per-turn';
-  buildTurnLaunch(context: { providerSessionRef?: string }): MeshAgentProcessLaunchPlan;
-  encodeTurnInput(input: MeshAgentTurnInput): EncodedTurnInput;
+  buildTurnLaunch(context: { providerSessionRef?: string }): AgentProcessLaunchPlan;
+  encodeTurnInput(input: AgentTurnInput): EncodedTurnInput;
   startup: StartupPolicy;
   continuation: { strategy: 'provider-session-ref' };
 }
@@ -68,15 +136,8 @@ export interface SessionEventPacket {
   receivedAt: string;
 }
 
-export type MeshAgentSessionEvent =
-  | MeshAgentOutputEvent
-  | {
-      type: 'provider_session_identified';
-      payload: { providerSessionRef: string };
-    };
-
-export interface MeshAgentEventSink {
-  emit(event: MeshAgentSessionEvent): Promise<void>;
+export interface AgentEventSink {
+  emit(event: AgentSessionEvent): Promise<void>;
 }
 
 export interface SessionEventChannel {
@@ -98,7 +159,7 @@ export interface TurnChannelContext extends SessionEventChannelContext {
 }
 
 export interface DriverReady {
-  capabilities: MeshAgentRuntimeCapabilities;
+  capabilities: AgentRuntimeCapabilities;
   providerSessionRef?: string;
 }
 
@@ -115,12 +176,12 @@ export interface ProviderSessionResumeContract {
 export interface TurnProcessResult {
   exitCode: number | null;
   signal?: NodeJS.Signals;
-  failure?: MeshAgentRuntimeFailure;
+  failure?: AgentRuntimeFailure;
 }
 
 export interface ProviderDriverControls {
-  approvalResolution: false | { resolve(resolution: MeshAgentApprovalResolutionRequest): Promise<void> };
-  steer: false | { send(input: MeshAgentTurnInput): Promise<void> };
+  approvalResolution: false | { resolve(resolution: AgentApprovalResolution): Promise<void> };
+  steer: false | { send(input: AgentTurnInput): Promise<void> };
   interrupt: false | { run(): Promise<void> };
   sessionLifecycle?: false | { run(action: 'archive' | 'unarchive' | 'delete'): Promise<void> };
 }
@@ -129,23 +190,15 @@ export interface ProviderDriverBase {
   controls: ProviderDriverControls;
   sessionResume: ProviderSessionResumeContract;
   openSession(context: DriverContext): Promise<DriverReady>;
-  accept(packet: SessionEventPacket, sink: MeshAgentEventSink): Promise<void>;
+  accept(packet: SessionEventPacket, sink: AgentEventSink): Promise<void>;
   dispose(): Promise<void>;
 }
 
 export interface ResidentProviderDriver extends ProviderDriverBase {
   processModel: 'resident';
   attachChannel(channel: SessionEventChannel, context: SessionEventChannelContext): Promise<DriverReady | undefined>;
-  sendTurn(input: MeshAgentTurnInput): Promise<void>;
-  /**
-   * The transcript line the provider WOULD have emitted for the turn it was just sent, in that
-   * provider's own record vocabulary. Some resident providers stream generated output only and never
-   * echo what they were asked, so their observation timeline shows answers with no question until the
-   * session is re-read from the provider's own transcript on disk. A driver that knows its provider is
-   * output-only returns the missing record here and the host captures it as an observed frame; a
-   * provider that echoes its own input returns nothing (returning one would double the message).
-   */
-  echoTurnInput?(input: MeshAgentTurnInput): string | undefined;
+  sendTurn(input: AgentTurnInput): Promise<void>;
+  echoTurnInput?(input: AgentTurnInput): string | undefined;
 }
 
 export interface PerTurnProviderDriver extends ProviderDriverBase {
@@ -154,8 +207,10 @@ export interface PerTurnProviderDriver extends ProviderDriverBase {
   completeTurn(result: TurnProcessResult): Promise<void>;
 }
 
-export type MeshAgentProviderDriver = ResidentProviderDriver | PerTurnProviderDriver;
+export type AgentProviderDriver = ResidentProviderDriver | PerTurnProviderDriver;
 
 export type SessionEventRuntimeDefinition =
   | { plan: ResidentSessionEventPlan; driver: ResidentProviderDriver }
   | { plan: PerTurnSessionEventPlan; driver: PerTurnProviderDriver };
+
+export type { AgentOutputEvent };

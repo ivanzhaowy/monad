@@ -1,16 +1,11 @@
-import type { MeshAgentView } from '@monad/protocol';
-import type {
-  MeshAgentLaunchSpec,
-  MeshAgentProviderAdapter,
-  MeshAgentProviderEventContext,
-  MeshAgentSessionRuntimeContext,
-  SessionEventRuntimeDefinition
-} from '@monad/sdk-atom';
+import type { AgentSessionRuntimeContext, SessionEventRuntimeDefinition } from '@monad/agent-runtime';
+import type { MeshAgentView, NativeAgentManagedMcpServer } from '@monad/protocol';
+import type { MeshAgentLaunchSpec, MeshAgentProviderAdapter, MeshAgentProviderEventContext } from '@monad/sdk-atom';
 
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { defaultBinProbes, resolveBinary } from '@monad/sdk-atom/bin-probes';
+import { defaultBinProbes, resolveBinary } from '@monad/agent-runtime';
 
 import { createBasicSettingsImport } from '../settings-import/index.ts';
 import { hasFlag, parseJsonObject, parseStructuredAuthState } from '../shared/adapter-shared.ts';
@@ -25,6 +20,10 @@ import { geminiObservationProjection } from './observation.ts';
 import { GeminiAcpSessionDriver } from './session-runtime.ts';
 import { readGeminiSessionUsage } from './session-usage.ts';
 import { hasGeminiStreamJsonEvents } from './stream-json.ts';
+
+type MeshAgentSessionRuntimeContext = AgentSessionRuntimeContext & {
+  managedMcpServer?: NativeAgentManagedMcpServer;
+};
 
 function geminiManagedEnv(workspace: string): Record<string, string> {
   const settingsFile = join(workspace, 'gemini-system-settings.json');

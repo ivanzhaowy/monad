@@ -2,6 +2,8 @@
   "name": "@monad/sdk-atom",
   "version": "0.1.7",
   "dependencies": {
+    "@monad/agent-protocol": "workspace:*",
+    "@monad/agent-runtime": "workspace:*",
     "@monad/protocol": "workspace:*",
     "zod": "^4.4.3"
   },
@@ -13,13 +15,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-observation": "./src/agent-observation.ts",
-    "./bin-probes": "./src/bin-probes.ts",
     "./channel": "./src/channel.ts",
     "./command": "./src/command.ts",
     "./hook": "./src/hook.ts",
     "./locale": "./src/locale.ts",
     "./message-type": "./src/message-type.ts",
-    "./mesh-agent-session-runtime": "./src/mesh-agent-session-runtime.ts",
     "./model": "./src/model.ts",
     "./sandbox": "./src/sandbox.ts"
   },

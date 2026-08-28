@@ -1,13 +1,16 @@
-import type { MeshAgentRuntimeCapabilities, MeshAgentTurnInput } from '@monad/protocol';
 import type {
-  MeshAgentEventSink,
-  MeshAgentOutputEvent,
+  AgentOutputEvent as MeshAgentOutputEvent,
+  AgentRuntimeCapabilities as MeshAgentRuntimeCapabilities,
+  AgentTurnInput as MeshAgentTurnInput
+} from '@monad/agent-protocol';
+import type {
+  AgentEventSink as MeshAgentEventSink,
   ProviderSessionResumeFailure,
   ResidentProviderDriver,
   SessionEventChannel,
   SessionEventChannelContext,
   SessionEventPacket
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
 import type { GatewayHooks } from './hooks.ts';
 import type { GatewayInitializeContext, GatewayRuntimeHandle } from './runtime.ts';
 

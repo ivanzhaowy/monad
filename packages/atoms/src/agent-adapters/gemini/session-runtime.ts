@@ -1,16 +1,16 @@
 import type {
-  MeshAgentApprovalResolutionRequest,
-  MeshAgentRuntimeCapabilities,
-  MeshAgentTurnInput,
-  NativeAgentManagedMcpServer
-} from '@monad/protocol';
+  AgentApprovalResolution as MeshAgentApprovalResolutionRequest,
+  AgentRuntimeCapabilities as MeshAgentRuntimeCapabilities,
+  AgentTurnInput as MeshAgentTurnInput
+} from '@monad/agent-protocol';
 import type {
-  MeshAgentEventSink,
+  AgentEventSink as MeshAgentEventSink,
   ResidentProviderDriver,
   SessionEventChannel,
   SessionEventChannelContext,
   SessionEventPacket
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
+import type { NativeAgentManagedMcpServer } from '@monad/protocol';
 import type { JsonRpcId, JsonRpcResponse, PermissionRequest, SessionUpdate } from './acp-wire.ts';
 
 import {

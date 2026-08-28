@@ -1,16 +1,16 @@
 import type {
-  MeshAgentRuntimeCapabilities,
-  MeshConnectionCondition,
-  MeshExecutionActivity,
-  MeshSessionLifecycle
-} from '@monad/protocol';
+  AgentConnectionCondition,
+  AgentExecutionActivity,
+  AgentRuntimeCapabilities,
+  AgentSessionEvent,
+  AgentSessionLifecycle
+} from '@monad/agent-protocol';
 import type {
-  MeshAgentSessionEvent,
   SessionEventChannel,
   SessionEventChannelPlan,
   SessionEventPacket,
   TurnProcessResult
-} from '@monad/sdk-atom';
+} from './contracts.ts';
 import type { MaterializedProcessLaunch } from './launch.ts';
 
 interface SessionEventRuntimeProcess {
@@ -41,15 +41,15 @@ export interface SessionEventRuntimeResourceFactory {
 }
 
 export interface SessionEventRuntimeSnapshot {
-  lifecycle: MeshSessionLifecycle;
-  activity: MeshExecutionActivity;
-  connection: MeshConnectionCondition;
-  capabilities: MeshAgentRuntimeCapabilities;
+  lifecycle: AgentSessionLifecycle;
+  activity: AgentExecutionActivity;
+  connection: AgentConnectionCondition;
+  capabilities: AgentRuntimeCapabilities;
   providerSessionRef?: string;
 }
 
 export interface SessionEventRuntimeCallbacks {
   captureRaw(packet: SessionEventPacket, observationEpoch: string): Promise<void>;
-  consumeEvent(event: MeshAgentSessionEvent): Promise<void>;
+  consumeEvent(event: AgentSessionEvent): Promise<void>;
   onSnapshot?(snapshot: SessionEventRuntimeSnapshot): void;
 }

@@ -1,7 +1,7 @@
 // Invite presets for same-machine third-party agents (Codex / Claude Code) + same-machine detection.
 // The detection probes are injected so the codex-not-on-PATH app-bundle fallback is deterministic.
 
-import type { BinProbes } from '#/infra/resolve-binary.ts';
+import type { BinProbes } from '@monad/agent-runtime';
 
 import { expect, test } from 'bun:test';
 import { builtinAgentAdapters } from '@monad/atoms/agent-adapters';

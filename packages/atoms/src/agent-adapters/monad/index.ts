@@ -1,10 +1,8 @@
-import type {
-  MeshAgentProviderAdapter,
-  MeshAgentSessionRuntimeContext,
-  SessionEventRuntimeDefinition
-} from '@monad/sdk-atom';
+import type { AgentSessionRuntimeContext, SessionEventRuntimeDefinition } from '@monad/agent-runtime';
+import type { NativeAgentManagedMcpServer } from '@monad/protocol';
+import type { MeshAgentProviderAdapter } from '@monad/sdk-atom';
 
-import { defaultBinProbes, resolveBinary } from '@monad/sdk-atom/bin-probes';
+import { defaultBinProbes, resolveBinary } from '@monad/agent-runtime';
 import { z } from 'zod';
 
 import { agentAdapterIcons } from '../shared/icons.ts';
@@ -16,6 +14,10 @@ import { monadObservationProjection } from './observation.ts';
 const discoveredAgentsSchema = z.object({
   agents: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) }))
 });
+
+type MeshAgentSessionRuntimeContext = AgentSessionRuntimeContext & {
+  managedMcpServer?: NativeAgentManagedMcpServer;
+};
 
 function createMonadSessionRuntime(
   agent: Parameters<NonNullable<MeshAgentProviderAdapter['createSessionRuntime']>>[0],

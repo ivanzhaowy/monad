@@ -1,10 +1,9 @@
-import type { NativeAgentManagedMcpServer } from '@monad/protocol';
 import type {
-  MeshAgentManagedEnvContext,
-  MeshAgentProviderAdapter,
-  MeshAgentSessionRuntimeContext,
+  AgentSessionRuntimeContext as MeshAgentSessionRuntimeContext,
   SessionEventRuntimeDefinition
-} from '@monad/sdk-atom';
+} from '@monad/agent-runtime';
+import type { NativeAgentManagedMcpServer } from '@monad/protocol';
+import type { MeshAgentManagedEnvContext, MeshAgentProviderAdapter } from '@monad/sdk-atom';
 
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

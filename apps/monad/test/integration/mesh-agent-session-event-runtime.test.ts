@@ -1,26 +1,26 @@
 import type {
-  MeshAgentProviderDriver,
+  AgentProviderDriver as MeshAgentProviderDriver,
   PerTurnProviderDriver,
   ResidentProviderDriver,
   ResidentSessionEventPlan,
-  SessionEventRuntimeDefinition
-} from '@monad/sdk-atom';
-import type {
   SessionEventRuntimeActivation,
+  SessionEventRuntimeDefinition,
   SessionEventRuntimeResourceFactory
-} from '#/services/mesh-agent/session-event-runtime/types.ts';
+} from '@monad/agent-runtime';
 
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-
-import { BunSessionEventRuntimeResourceFactory } from '#/services/mesh-agent/session-event-runtime/bun-resource-factory.ts';
-import { BoundedSessionEventIngress } from '#/services/mesh-agent/session-event-runtime/event-sink.ts';
-import { SessionEventRuntimeExecutor } from '#/services/mesh-agent/session-event-runtime/executor.ts';
-import { materializeProcessLaunch, materializeTurnLaunch } from '#/services/mesh-agent/session-event-runtime/launch.ts';
-import { validateSessionEventRuntimeDefinition } from '#/services/mesh-agent/session-event-runtime/validation.ts';
+import {
+  BoundedSessionEventIngress,
+  BunSessionEventRuntimeResourceFactory,
+  materializeProcessLaunch,
+  materializeTurnLaunch,
+  SessionEventRuntimeExecutor,
+  validateSessionEventRuntimeDefinition
+} from '@monad/agent-runtime';
 
 const controls = {
   approvalResolution: false,

@@ -1,5 +1,6 @@
+import type { PerTurnProviderDriver } from '@monad/agent-runtime';
 import type { Event, MeshAgentView } from '@monad/protocol';
-import type { MeshAgentProviderAdapter, PerTurnProviderDriver } from '@monad/sdk-atom';
+import type { MeshAgentProviderAdapter } from '@monad/sdk-atom';
 
 import { expect, test } from 'bun:test';
 import { mkdtempSync, realpathSync } from 'node:fs';

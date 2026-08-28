@@ -1,18 +1,14 @@
-import type { SessionEventPacket } from '@monad/sdk-atom';
-import type { MeshAgentProcess } from '#/services/mesh-agent/runtime-types.ts';
+import type { SessionEventPacket } from './contracts.ts';
 import type {
   SessionEventRuntimeActivation,
   SessionEventRuntimeResourceFactory,
   SessionEventRuntimeStartRequest
 } from './types.ts';
 
-import { killMeshAgentProcess } from '#/services/mesh-agent/process.ts';
-import {
-  SESSION_EVENT_MAX_PACKET_BYTES,
-  SESSION_EVENT_MAX_QUEUED_BYTES
-} from '#/services/mesh-agent/session-event-runtime/event-sink.ts';
+import { SESSION_EVENT_MAX_PACKET_BYTES, SESSION_EVENT_MAX_QUEUED_BYTES } from './event-sink.ts';
+import { killAgentProcess } from './process.ts';
 
-interface BunSessionEventRuntimeResourceFactoryOptions {
+export interface BunSessionEventRuntimeResourceFactoryOptions {
   buildEnv(env?: Record<string, string>): Promise<Record<string, string>>;
   onSpawn?(pid: number): Promise<void>;
   onExit?(pid: number): void;
@@ -160,7 +156,7 @@ export class BunSessionEventRuntimeResourceFactory implements SessionEventRuntim
       stdin: 'pipe',
       stdout: 'pipe',
       stderr: 'pipe'
-    }) as MeshAgentProcess;
+    });
     const packets = new PacketQueue(this.options.maxQueuedPacketBytes);
     packets.add(proc.stdout, 'stdout');
     packets.add(proc.stderr, 'stderr');
@@ -185,7 +181,7 @@ export class BunSessionEventRuntimeResourceFactory implements SessionEventRuntim
       const signal = (proc as typeof proc & { signalCode?: NodeJS.Signals | null }).signalCode;
       return { exitCode, ...(signal ? { signal } : {}) };
     });
-    const abort = (): void => killMeshAgentProcess(proc.pid, 'SIGTERM');
+    const abort = (): void => killAgentProcess(proc.pid, 'SIGTERM');
     request.signal.addEventListener('abort', abort, { once: true });
     const websocket =
       request.channel.kind === 'websocket'
@@ -199,7 +195,7 @@ export class BunSessionEventRuntimeResourceFactory implements SessionEventRuntim
             packets,
             processResult: result
           }).catch((error) => {
-            killMeshAgentProcess(proc.pid, 'SIGTERM');
+            killAgentProcess(proc.pid, 'SIGTERM');
             throw error;
           })
         : undefined;
@@ -214,7 +210,7 @@ export class BunSessionEventRuntimeResourceFactory implements SessionEventRuntim
         },
         closeStdin,
         async kill(signal) {
-          killMeshAgentProcess(proc.pid, signal);
+          killAgentProcess(proc.pid, signal);
         }
       },
       channel: {
