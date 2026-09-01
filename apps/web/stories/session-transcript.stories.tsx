@@ -3,7 +3,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { TooltipProvider } from '@monad/ui';
 
 import { MemorySummaryDivider } from '#/features/session/MemorySummaryDivider';
-import { ToolStepView } from '#/features/session/ToolStepView';
 import {
   ApprovalExample,
   assistantMessage,
@@ -23,6 +22,7 @@ import {
   SummaryTurnExample,
   skillTool,
   successfulTool,
+  ToolExample,
   userMessage
 } from './session-transcript-story-fixtures';
 
@@ -87,7 +87,7 @@ export const SingleTool: Story = {
   render: () => (
     <StoryCase>
       <div data-story-case="single-tool">
-        <ToolStepView step={successfulTool} />
+        <ToolExample step={successfulTool} />
       </div>
     </StoryCase>
   )
@@ -97,7 +97,7 @@ export const ParallelTools: Story = {
   render: () => (
     <StoryCase>
       <div data-story-case="parallel-tools">
-        <ToolStepView step={parallelTools} />
+        <ToolExample step={parallelTools} />
       </div>
     </StoryCase>
   )
@@ -107,7 +107,7 @@ export const SkillTool: Story = {
   render: () => (
     <StoryCase>
       <div data-story-case="skill-tool">
-        <ToolStepView step={skillTool} />
+        <ToolExample step={skillTool} />
       </div>
     </StoryCase>
   )
@@ -196,9 +196,9 @@ export const Clarification: Story = {
 export const ToolStates: Story = {
   render: () => (
     <StoryCase>
-      <ToolStepView step={runningTool} />
-      <ToolStepView step={successfulTool} />
-      <ToolStepView step={failedTool} />
+      <ToolExample step={runningTool} />
+      <ToolExample step={successfulTool} />
+      <ToolExample step={failedTool} />
     </StoryCase>
   )
 };

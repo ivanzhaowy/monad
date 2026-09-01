@@ -9,7 +9,6 @@ import { I18nProvider } from '#/components/I18nProvider';
 import { ApprovalDisplayCard } from '#/features/session/ApprovalDisplayCard';
 import { CommandMenu } from '#/features/session/CommandMenu';
 import { ComposerQueueStack } from '#/features/session/ComposerQueueStack';
-import { FileReadPreview, UnifiedDiffPreview } from '#/features/session/FileToolPreview';
 import { MemorySummaryDivider } from '#/features/session/MemorySummaryDivider';
 import { MessageBody } from '#/features/session/MessageBody';
 import { ProjectDebugConsole } from '#/features/workplace/debug/ProjectDebugConsole';
@@ -219,46 +218,6 @@ export const ApprovalCards: Story = {
             key={`${display.resource}:${display.subject}`}
           />
         ))}
-      </div>
-    </StoryFrame>
-  )
-};
-
-export const FileToolPreviews: Story = {
-  render: () => (
-    <StoryFrame>
-      <div className="grid max-w-5xl gap-5">
-        <FileReadPreview
-          offset={120}
-          output={[
-            'export function StorybookStatus({ ready }: { ready: boolean }) {',
-            "  return ready ? 'ready' : 'pending';",
-            '}'
-          ].join('\n')}
-          path="apps/web/src/features/storybook-status.tsx"
-        />
-        <UnifiedDiffPreview
-          display={{
-            afterText: '',
-            beforeText: null,
-            diff: [
-              'diff --git a/apps/web/stories/example.tsx b/apps/web/stories/example.tsx',
-              'index 1111111..2222222 100644',
-              '--- a/apps/web/stories/example.tsx',
-              '+++ b/apps/web/stories/example.tsx',
-              '@@ -1,4 +1,5 @@',
-              " import { Button } from '@monad/ui';",
-              '',
-              '-export const Basic = () => <Button>Run</Button>;',
-              '+export const Primary = () => <Button>Run</Button>;',
-              '+export const Secondary = () => <Button variant="secondary">Queue</Button>;'
-            ].join('\n'),
-            diffStat: { added: 2, removed: 1 },
-            path: 'apps/web/stories/example.tsx',
-            type: 'diff',
-            warning: 'Preview uses a generated diff fixture.'
-          }}
-        />
       </div>
     </StoryFrame>
   )

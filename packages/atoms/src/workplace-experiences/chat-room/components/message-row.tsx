@@ -1,7 +1,7 @@
 import type { ChannelIcon, MeshAgentSystemEvent } from '@monad/protocol';
 import type { WorkplaceExperienceAgentIdentity, WorkplaceExperienceAgentIdentityResolver } from '@monad/sdk-experience';
 import type { ChannelOriginDetail, ChannelOriginLabels } from '@monad/ui';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Message, MessageAttachment } from '../../experience/types.ts';
 import type { WorkplaceExperienceHostAction } from '../../host-context.tsx';
 
@@ -12,7 +12,7 @@ import {
   channelOriginDetails,
   InlineLink,
   showsChannelOrigin,
-  WorkspaceMessageCard
+  WorkspaceMessageRow
 } from '@monad/ui';
 import { AgentAvatar, AgentIdentity, Avatar, TagChip, uiFontFamily as uiFont } from '@monad/ui/components/AgentAvatar';
 import { type Components, Markdown } from '@monad/ui/components/Markdown';
@@ -413,7 +413,10 @@ function MessageBubbleContent({
           ) : null}
         </span>
       ) : msg.streaming ? (
-        <span style={{ color: 'var(--muted-foreground)', fontFamily: uiFont, fontSize: 13 }}>
+        <span
+          aria-live="polite"
+          style={{ color: 'var(--muted-foreground)', fontFamily: uiFont, fontSize: 13 }}
+        >
           {labels?.working ?? 'Working'}
         </span>
       ) : null}
@@ -423,7 +426,10 @@ function MessageBubbleContent({
 
 export const MessageRow = memo(function MessageRow({
   actions,
+  bodyClassName,
+  bodyOverride,
   channelIcons,
+  footerActions,
   msg,
   Attachment,
   labels,
@@ -434,10 +440,14 @@ export const MessageRow = memo(function MessageRow({
   onOpenReplyTarget,
   onReply,
   resolveAgentIdentity,
-  replyTarget
+  replyTarget,
+  sentFromOverride
 }: {
   actions?: readonly WorkplaceExperienceHostAction[];
+  bodyClassName?: string;
+  bodyOverride?: ReactNode;
   channelIcons?: ReadonlyMap<string, ChannelIcon>;
+  footerActions?: ReactNode;
   msg: Message;
   Attachment?: MessageAttachmentComponent;
   labels?: MessageRowLabels;
@@ -449,6 +459,7 @@ export const MessageRow = memo(function MessageRow({
   onReply?: (message: Message) => void;
   resolveAgentIdentity?: WorkplaceExperienceAgentIdentityResolver;
   replyTarget?: Message | null;
+  sentFromOverride?: { details: ChannelOriginDetail[]; icon?: ChannelIcon; name: string };
 }): React.ReactElement {
   const identity = resolveAgentIdentity?.({ id: msg.authorId, name: msg.authorName });
   if (msg.kind === 'system' || msg.kind === 'developer') {
@@ -467,7 +478,7 @@ export const MessageRow = memo(function MessageRow({
   const failed = msg.localStatus === 'failed';
   const sending = msg.localStatus === 'sending';
   const canReply = Boolean(msg.replyable && !msg.streaming && !msg.localStatus && onReply);
-  const sentFrom = messageSentFrom(msg, channelIcons, labels);
+  const sentFrom = sentFromOverride ?? messageSentFrom(msg, channelIcons, labels);
   const avatar = agent ? (
     <AgentAvatar
       agent={{
@@ -486,32 +497,79 @@ export const MessageRow = memo(function MessageRow({
       size={34}
     />
   );
+  const footer =
+    canReply || sentFrom || msg.time || footerActions ? (
+      <>
+        {!agent && msg.time ? (
+          <span
+            className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            style={TIME_STYLE}
+          >
+            {msg.time}
+          </span>
+        ) : null}
+        {canReply ? (
+          <button
+            aria-label={labels?.reply}
+            className="workplace-action flex h-6 items-center gap-1 rounded-md px-1.5 font-ui text-[11px] text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            onClick={() => onReply?.(msg)}
+            title={labels?.reply}
+            type="button"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              icon={MessageCircleReplyIcon}
+              size={13}
+            />
+            {labels?.reply}
+          </button>
+        ) : null}
+        {footerActions}
+        {sentFrom ? (
+          <ChannelOriginBadge
+            ariaLabel={`${labels?.sentFrom ?? ''} ${sentFrom.name}`.trim()}
+            className="opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            details={sentFrom.details}
+            icon={sentFrom.icon}
+            name={sentFrom.name}
+          />
+        ) : null}
+        {agent && msg.time ? (
+          <span
+            className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            style={TIME_STYLE}
+          >
+            {msg.time}
+          </span>
+        ) : null}
+      </>
+    ) : undefined;
   return (
-    <div className="group relative">
-      <WorkspaceMessageCard
-        align={agent ? 'start' : 'end'}
-        attachments={
-          Attachment
-            ? msg.attachments?.map((attachment) => (
-                <Attachment
-                  attachment={attachment}
-                  key={attachment.id}
-                  onPreview={onOpenAttachment}
-                  tone={agent ? 'agent' : 'human'}
-                />
-              ))
-            : undefined
-        }
-        avatar={avatar}
-        body={
-          <>
-            {replyTarget !== undefined ? (
-              <ReplyPreview
-                onOpen={() => onOpenReplyTarget?.()}
-                target={replyTarget}
-                unavailableLabel={labels?.replyUnavailable ?? ''}
+    <WorkspaceMessageRow
+      align={agent ? 'start' : 'end'}
+      attachments={
+        Attachment
+          ? msg.attachments?.map((attachment) => (
+              <Attachment
+                attachment={attachment}
+                key={attachment.id}
+                onPreview={onOpenAttachment}
+                tone={agent ? 'agent' : 'human'}
               />
-            ) : null}
+            ))
+          : undefined
+      }
+      avatar={avatar}
+      body={
+        <>
+          {replyTarget !== undefined ? (
+            <ReplyPreview
+              onOpen={() => onOpenReplyTarget?.()}
+              target={replyTarget}
+              unavailableLabel={labels?.replyUnavailable ?? ''}
+            />
+          ) : null}
+          {bodyOverride ?? (
             <MessageBubbleContent
               agent={agent}
               attachments={linkAttachments}
@@ -521,89 +579,36 @@ export const MessageRow = memo(function MessageRow({
               onOpenAttachment={onOpenAttachment}
               onOpenFilePath={onOpenFilePath}
             />
-          </>
-        }
-        bodyClassName={msg.question ? 'rounded-lg border-border/65 bg-card/70 px-4 py-3 text-sm' : 'text-sm'}
-        header={
-          <MessageHeader
-            align={agent ? 'left' : 'right'}
-            identity={identity}
-            labels={labels}
-            msg={msg}
-          />
-        }
-        retryAction={
-          failed && !agent ? (
-            <button
-              aria-label={labels?.retry}
-              onClick={msg.retrySend}
-              style={RETRY_BUTTON_STYLE}
-              title={labels?.retry}
-              type="button"
-            >
-              !
-            </button>
-          ) : undefined
-        }
-        sending={sending}
-        tone={agent ? 'agent' : 'human'}
-      />
-      {canReply || sentFrom || msg.time ? (
-        <div
-          style={{
-            alignItems: 'center',
-            display: 'flex',
-            gap: 6,
-            justifyContent: agent ? 'flex-start' : 'flex-end',
-            marginTop: -12,
-            marginBottom: 4,
-            paddingLeft: agent ? 44 : 0,
-            paddingRight: agent ? 0 : 44
-          }}
-        >
-          {!agent && msg.time ? (
-            <span
-              className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
-              style={TIME_STYLE}
-            >
-              {msg.time}
-            </span>
-          ) : null}
-          {canReply ? (
-            <button
-              aria-label={labels?.reply}
-              className="workplace-action flex h-6 items-center gap-1 rounded-md px-1.5 font-ui text-[11px] text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
-              onClick={() => onReply?.(msg)}
-              title={labels?.reply}
-              type="button"
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={MessageCircleReplyIcon}
-                size={13}
-              />
-              {labels?.reply}
-            </button>
-          ) : null}
-          {sentFrom ? (
-            <ChannelOriginBadge
-              ariaLabel={`${labels?.sentFrom ?? ''} ${sentFrom.name}`.trim()}
-              className="opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
-              details={sentFrom.details}
-              icon={sentFrom.icon}
-              name={sentFrom.name}
-            />
-          ) : null}
-          {agent && msg.time ? (
-            <span
-              className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
-              style={TIME_STYLE}
-            >
-              {msg.time}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+          )}
+        </>
+      }
+      bodyClassName={
+        bodyClassName ?? (msg.question ? 'rounded-lg border-border/65 bg-card/70 px-4 py-3 text-sm' : 'text-sm')
+      }
+      footer={footer}
+      header={
+        <MessageHeader
+          align={agent ? 'left' : 'right'}
+          identity={identity}
+          labels={labels}
+          msg={msg}
+        />
+      }
+      retryAction={
+        failed && !agent ? (
+          <button
+            aria-label={labels?.retry}
+            onClick={msg.retrySend}
+            style={RETRY_BUTTON_STYLE}
+            title={labels?.retry}
+            type="button"
+          >
+            !
+          </button>
+        ) : undefined
+      }
+      sending={sending}
+      tone={agent ? 'agent' : 'human'}
+    />
   );
 });

@@ -86,6 +86,7 @@ import type { ShellCardHeaderLabels, ShellCardView } from './components/ShellCar
 import type { ShortcutChipProps } from './components/ShortcutChip';
 import type { SwitchProps } from './components/Switch';
 import type { TimelineDividerProps } from './components/TimelineDivider';
+import type { ToolCallCardLabels, ToolCallCardProps, ToolCallCardView } from './components/ToolCallCard';
 import type { UnifiedDiffProps } from './components/UnifiedDiff';
 import type {
   CodeLanguage,
@@ -93,7 +94,11 @@ import type {
   UnifiedDiffRow,
   UnifiedDiffRowKind
 } from './components/unified-diff-model';
-import type { WorkspaceMessageCardProps, WorkspaceSystemEventCardProps } from './components/WorkspaceMessageCard';
+import type {
+  WorkspaceMessageCardProps,
+  WorkspaceMessageRowProps,
+  WorkspaceSystemEventCardProps
+} from './components/WorkspaceMessageCard';
 
 import {
   AiElementIcons,
@@ -249,10 +254,11 @@ import { Switch } from './components/Switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/Tabs';
 import { Textarea } from './components/Textarea';
 import { TimelineDivider } from './components/TimelineDivider';
+import { ToolCallCard } from './components/ToolCallCard';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/Tooltip';
 import { UnifiedDiff } from './components/UnifiedDiff';
 import { inferCodeLanguage, parseUnifiedDiff } from './components/unified-diff-model';
-import { WorkspaceMessageCard, WorkspaceSystemEventCard } from './components/WorkspaceMessageCard';
+import { WorkspaceMessageCard, WorkspaceMessageRow, WorkspaceSystemEventCard } from './components/WorkspaceMessageCard';
 import { formatMessageTimestamp } from './lib/message-time';
 import { cn } from './lib/utils';
 
@@ -331,6 +337,9 @@ export type {
   ShortcutChipProps,
   SwitchProps,
   TimelineDividerProps,
+  ToolCallCardLabels,
+  ToolCallCardProps,
+  ToolCallCardView,
   ToolContentProps,
   ToolHeaderProps,
   ToolInputProps,
@@ -344,6 +353,7 @@ export type {
   UnifiedDiffRow,
   UnifiedDiffRowKind,
   WorkspaceMessageCardProps,
+  WorkspaceMessageRowProps,
   WorkspaceSystemEventCardProps
 };
 
@@ -509,6 +519,7 @@ export {
   Textarea,
   TimelineDivider,
   Tool,
+  ToolCallCard,
   ToolContent,
   ToolHeader,
   ToolInput,
@@ -520,5 +531,6 @@ export {
   UnifiedComposer,
   UnifiedDiff,
   WorkspaceMessageCard,
+  WorkspaceMessageRow,
   WorkspaceSystemEventCard
 };

@@ -18,18 +18,14 @@ import {
   Button,
   ChannelOriginBadge,
   ComposerAttachmentStrip,
-  cn,
-  Message as ElementsMessage,
-  inlineLinkMarkdownComponents,
   MessageAction,
-  MessageActions,
-  MessageContent,
-  MessageResponse,
   Reasoning,
   ReasoningContent,
   ReasoningTrigger,
-  Textarea
+  Textarea,
+  WorkspaceMessageRow
 } from '@monad/ui';
+import { AgentAvatar, AgentIdentity, Avatar, TagChip, uiFontFamily } from '@monad/ui/components/AgentAvatar';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { useLocale, useT } from '#/components/I18nProvider';
@@ -37,7 +33,6 @@ import { MessageBody } from './MessageBody';
 import { MessageReplyPreview } from './MessageReplyPreview';
 import { formatMessageTimestamp } from './message-time';
 import { nextReasoningFollowState } from './reasoning-follow';
-import { useOptionalSessionContext } from './session-context';
 
 export interface Msg {
   attachments?: MessageAttachmentView[];
@@ -221,7 +216,6 @@ export const Message = memo(function Message({
 }) {
   const t = useT();
   const locale = useLocale();
-  const sessionContext = useOptionalSessionContext();
   const isUser = msg.role === 'user';
   // Constant for the message's lifetime; recomputing per streamed token would re-parse the same ISO
   // string on every frame of the active message.
@@ -272,235 +266,270 @@ export const Message = memo(function Message({
     );
   }
 
-  return (
-    <ElementsMessage
-      className={cn('gap-2', isUser ? 'max-w-[min(82%,42rem)] items-end self-end' : 'max-w-3xl items-start self-start')}
-      from={msg.role}
+  const messageBody = isEditing ? (
+    <form
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submitRewind();
+      }}
     >
-      {!isUser ? (
-        <span
-          aria-live={msg.pending ? 'polite' : undefined}
-          className={cn('label-ui px-1', msg.pending && 'agent-name-shimmer')}
-          data-pending={msg.pending || undefined}
+      <Textarea
+        aria-label={t('web.chat.rewindEdit')}
+        autoFocus
+        className="min-h-24 resize-y bg-background text-sm leading-6"
+        disabled={isSubmitting}
+        onChange={(event) => dispatchRewindEditor({ type: 'change', text: event.target.value })}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          void submitRewind();
+        }}
+        value={rewindEditor.draft}
+      />
+      <div className="flex justify-end gap-2">
+        <Button
+          disabled={isSubmitting}
+          onClick={() => dispatchRewindEditor({ type: 'cancel' })}
+          size="sm"
+          type="button"
+          variant="ghost"
         >
-          {label}
-        </span>
-      ) : null}
-      {!isUser && msg.reasoning && (
-        <ReasoningBubble
-          streaming={Boolean(msg.streaming)}
-          text={msg.reasoning}
-        />
-      )}
-      {replyTarget !== undefined ? (
-        <MessageReplyPreview
-          className={cn(isUser ? 'bg-accent/60' : 'max-w-2xl bg-muted/40')}
-          commands={commands ?? sessionContext?.commands}
-          onOpen={() => onOpenReplyTarget?.()}
-          target={replyTarget}
-          unavailableLabel={t('web.chat.replyUnavailable')}
-        />
-      ) : null}
-      {!msg.pending &&
-        (msg.error ? (
-          <MessageContent className="w-full overflow-visible rounded-lg border border-destructive/25 bg-destructive/6 px-4 py-3 text-foreground">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive">
-                <HugeiconsIcon
-                  className="size-4"
-                  icon={AlertCircleIcon}
-                />
-              </span>
-              <div className="min-w-0 flex-1 text-foreground/85 text-sm leading-6">
-                <MessageBody
-                  commands={commands}
-                  data={msg.data}
-                  isUser={isUser}
-                  onSkillPreview={onSkillPreview}
-                  text={msg.text}
-                  type={msg.type}
-                />
-                {msg.attachments?.length ? <MessageAttachments attachments={msg.attachments} /> : null}
-              </div>
-            </div>
-          </MessageContent>
-        ) : isAttachmentOnlyUserMessage(msg) ? (
-          <MessageAttachments attachments={msg.attachments ?? []} />
-        ) : (
-          <MessageContent
-            className={cn(
-              'wrap-break-word text-[0.95rem] leading-7',
-              isUser
-                ? 'rounded-xl rounded-br-xs border border-primary/16 bg-accent px-4 py-3 text-foreground shadow-xs'
-                : 'w-full overflow-visible rounded-none bg-transparent px-1 py-0 text-foreground',
-              msg.type &&
-                msg.type !== 'text' &&
-                msg.type !== 'markdown' &&
-                !rendersMarkdownDirective &&
-                !isUser &&
-                'rounded-lg border border-border/75 bg-card px-4 py-3 shadow-xs',
-              isEditing && 'w-[min(70vw,42rem)] min-w-64'
-            )}
-          >
-            {isUser && isEditing ? (
-              <form
-                className="grid gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void submitRewind();
-                }}
-              >
-                <Textarea
-                  aria-label={t('web.chat.rewindEdit')}
-                  autoFocus
-                  className="min-h-24 resize-y bg-background text-sm leading-6"
-                  disabled={isSubmitting}
-                  onChange={(event) => dispatchRewindEditor({ type: 'change', text: event.target.value })}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-                    event.preventDefault();
-                    void submitRewind();
-                  }}
-                  value={rewindEditor.draft}
-                />
-                <div className="flex justify-end gap-2">
-                  <Button
-                    disabled={isSubmitting}
-                    onClick={() => dispatchRewindEditor({ type: 'cancel' })}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <HugeiconsIcon icon={Cancel01Icon} />
-                    {t('web.common.cancel')}
-                  </Button>
-                  <Button
-                    disabled={isSubmitting || !rewindEditor.draft.trim()}
-                    size="sm"
-                    type="submit"
-                  >
-                    <HugeiconsIcon icon={ArrowUp01Icon} />
-                    {t('web.chat.send')}
-                  </Button>
-                </div>
-              </form>
-            ) : msg.type && msg.type !== 'text' && msg.type !== 'markdown' ? (
-              <MessageBody
-                commands={commands}
-                data={msg.data}
-                isUser={isUser}
-                onSkillPreview={onSkillPreview}
-                text={msg.text}
-                type={msg.type}
-              />
-            ) : isUser ? (
-              <MessageBody
-                commands={commands}
-                data={msg.data}
-                isUser={isUser}
-                onSkillPreview={onSkillPreview}
-                text={msg.text}
-                type={msg.type}
-              />
-            ) : (
-              <MessageResponse components={inlineLinkMarkdownComponents}>{msg.text}</MessageResponse>
-            )}
-            {msg.attachments?.length ? <MessageAttachments attachments={msg.attachments} /> : null}
-          </MessageContent>
-        ))}
-      {!msg.pending && (msg.text || msg.attachments?.length) && !isEditing && (
-        <MessageActions
-          className={cn(
-            'message-actions opacity-0 transition-none focus-within:opacity-100 group-hover:opacity-100 [&_*]:transition-none [@media_(hover:none),(pointer:coarse)]:opacity-100',
-            isUser && 'justify-end'
-          )}
+          <HugeiconsIcon icon={Cancel01Icon} />
+          {t('web.common.cancel')}
+        </Button>
+        <Button
+          disabled={isSubmitting || !rewindEditor.draft.trim()}
+          size="sm"
+          type="submit"
         >
-          {isUser && timeLabel ? (
-            <span className="self-center whitespace-nowrap px-1 font-ui text-[10px] text-muted-foreground/70">
-              {timeLabel}
-            </span>
-          ) : null}
-          {canReply ? (
-            <MessageAction
-              className="size-6"
-              onClick={() => onReply?.(msg)}
-              tooltip={t('web.chat.reply')}
-            >
-              <HugeiconsIcon
-                className="size-3.5"
-                icon={MessageCircleReplyIcon}
-              />
-            </MessageAction>
-          ) : null}
+          <HugeiconsIcon icon={ArrowUp01Icon} />
+          {t('web.chat.send')}
+        </Button>
+      </div>
+    </form>
+  ) : msg.error ? (
+    <div className="flex items-start gap-3">
+      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive">
+        <HugeiconsIcon
+          className="size-4"
+          icon={AlertCircleIcon}
+        />
+      </span>
+      <MessageBody
+        commands={commands}
+        data={msg.data}
+        isUser={isUser}
+        onSkillPreview={onSkillPreview}
+        text={msg.text}
+        type={msg.type}
+      />
+    </div>
+  ) : msg.type && msg.type !== 'text' && msg.type !== 'markdown' ? (
+    <MessageBody
+      commands={commands}
+      data={msg.data}
+      isUser={isUser}
+      onSkillPreview={onSkillPreview}
+      text={msg.text}
+      type={msg.type}
+    />
+  ) : isUser ? (
+    <MessageBody
+      commands={commands}
+      data={msg.data}
+      isUser
+      onSkillPreview={onSkillPreview}
+      text={msg.text}
+      type={msg.type}
+    />
+  ) : msg.reasoning ? (
+    <>
+      <ReasoningBubble
+        streaming={Boolean(msg.streaming)}
+        text={msg.reasoning}
+      />
+      <MessageBody
+        commands={commands}
+        isUser={false}
+        onSkillPreview={onSkillPreview}
+        text={msg.text}
+        type={msg.type}
+      />
+    </>
+  ) : msg.pending && !msg.text ? (
+    <span
+      aria-live="polite"
+      className="text-muted-foreground text-sm"
+    >
+      {t('web.reasoning.thinking')}
+    </span>
+  ) : (
+    <MessageBody
+      commands={commands}
+      data={msg.data}
+      isUser={isUser}
+      onSkillPreview={onSkillPreview}
+      text={msg.text}
+      type={msg.type}
+    />
+  );
+  const footerActions =
+    !msg.pending && (msg.text || msg.attachments?.length) && !isEditing ? (
+      <>
+        <MessageAction
+          className="size-6 opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+          onClick={copy}
+          tooltip={t('web.chat.copyMsg')}
+        >
+          <HugeiconsIcon
+            className="size-3.5"
+            icon={copied ? CheckIcon : Copy01Icon}
+          />
+        </MessageAction>
+        {msg.error && msg.retrySend ? (
           <MessageAction
-            className="size-6"
-            onClick={copy}
-            tooltip={t('web.chat.copyMsg')}
+            className="size-6 opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            onClick={msg.retrySend}
+            tooltip={t('web.chat.retry')}
           >
-            {copied ? (
-              <HugeiconsIcon
-                className="size-3.5"
-                icon={CheckIcon}
-              />
-            ) : (
-              <HugeiconsIcon
-                className="size-3.5"
-                icon={Copy01Icon}
-              />
-            )}
+            <HugeiconsIcon
+              className="size-3.5"
+              icon={RotateLeft01Icon}
+            />
           </MessageAction>
-          {msg.error && msg.retrySend ? (
-            <MessageAction
-              className="size-6"
-              onClick={msg.retrySend}
-              tooltip={t('web.chat.retry')}
-            >
-              <HugeiconsIcon
-                className="size-3.5"
-                icon={RotateLeft01Icon}
-              />
-            </MessageAction>
-          ) : null}
-          {isUser && canEdit && onBranch && (
-            <MessageAction
-              className="size-6"
-              onClick={() => onBranch(msg.id)}
-              tooltip={t('web.chat.branchHere')}
-            >
-              <HugeiconsIcon
-                className="size-3.5"
-                icon={GitBranchIcon}
-              />
-            </MessageAction>
-          )}
-          {isUser && canEdit && onRestore && (
-            <MessageAction
-              className="size-6"
-              onClick={() => dispatchRewindEditor({ type: 'open', text: msg.text })}
-              tooltip={t('web.chat.restoreHere')}
-            >
-              <HugeiconsIcon
-                className="size-3.5"
-                icon={RotateLeft01Icon}
-              />
-            </MessageAction>
-          )}
-          {isUser && sentFrom ? (
-            <ChannelOriginBadge
-              ariaLabel={`${t('web.chat.sentFrom')} ${sentFrom.label}`}
-              className="ml-0.5 self-center"
-              details={sentFrom.details}
-              icon={sentFrom.icon}
-              name={sentFrom.label}
+        ) : null}
+        {isUser && canEdit && onBranch ? (
+          <MessageAction
+            className="size-6 opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            onClick={() => onBranch(msg.id)}
+            tooltip={t('web.chat.branchHere')}
+          >
+            <HugeiconsIcon
+              className="size-3.5"
+              icon={GitBranchIcon}
+            />
+          </MessageAction>
+        ) : null}
+        {isUser && canEdit && onRestore ? (
+          <MessageAction
+            className="size-6 opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            onClick={() => dispatchRewindEditor({ type: 'open', text: msg.text })}
+            tooltip={t('web.chat.restoreHere')}
+          >
+            <HugeiconsIcon
+              className="size-3.5"
+              icon={RotateLeft01Icon}
+            />
+          </MessageAction>
+        ) : null}
+      </>
+    ) : null;
+
+  const authorName = isUser ? t('web.chat.you') : label;
+  const footer =
+    canReply || footerActions || sentFrom || timeLabel ? (
+      <>
+        {isUser && timeLabel ? (
+          <span className="font-ui text-[10px] text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100">
+            {timeLabel}
+          </span>
+        ) : null}
+        {canReply ? (
+          <MessageAction
+            className="h-6 gap-1 px-1.5 text-[11px] opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            onClick={() => onReply?.(msg)}
+            tooltip={t('web.chat.reply')}
+          >
+            <HugeiconsIcon
+              className="size-3.5"
+              icon={MessageCircleReplyIcon}
+            />
+            {t('web.chat.reply')}
+          </MessageAction>
+        ) : null}
+        {footerActions}
+        {sentFrom ? (
+          <ChannelOriginBadge
+            ariaLabel={`${t('web.chat.sentFrom')} ${sentFrom.label}`}
+            className="opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
+            details={sentFrom.details}
+            icon={sentFrom.icon}
+            name={sentFrom.label}
+          />
+        ) : null}
+        {!isUser && timeLabel ? (
+          <span className="font-ui text-[10px] text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100">
+            {timeLabel}
+          </span>
+        ) : null}
+      </>
+    ) : undefined;
+
+  return (
+    <WorkspaceMessageRow
+      align={isUser ? 'end' : 'start'}
+      attachments={msg.attachments?.length ? <MessageAttachments attachments={msg.attachments} /> : undefined}
+      avatar={
+        isUser ? (
+          <Avatar
+            av={authorName.slice(0, 2).toUpperCase()}
+            kind="human"
+            size={34}
+          />
+        ) : (
+          <AgentAvatar
+            agent={{ av: authorName.slice(0, 2).toUpperCase(), name: authorName }}
+            size={34}
+          />
+        )
+      }
+      body={
+        <>
+          {replyTarget !== undefined ? (
+            <MessageReplyPreview
+              commands={commands}
+              onOpen={() => onOpenReplyTarget?.()}
+              target={
+                replyTarget
+                  ? {
+                      ...replyTarget,
+                      label: replyTarget.label ?? (replyTarget.role === 'user' ? t('web.chat.you') : assistantLabel)
+                    }
+                  : null
+              }
+              unavailableLabel={t('web.chat.replyUnavailable')}
             />
           ) : null}
-          {!isUser && timeLabel ? (
-            <span className="self-center whitespace-nowrap px-1 font-ui text-[10px] text-muted-foreground/70">
-              {timeLabel}
-            </span>
-          ) : null}
-        </MessageActions>
-      )}
-    </ElementsMessage>
+          {messageBody}
+        </>
+      }
+      bodyClassName={msg.error ? 'border border-destructive/25 bg-destructive/6 text-foreground' : 'text-sm'}
+      footer={footer}
+      header={
+        <div className={`mb-0.5 flex min-w-0 items-center gap-2 ${isUser ? 'flex-row-reverse' : ''}`}>
+          <AgentIdentity
+            badge={isUser ? undefined : <TagChip tag="AI" />}
+            name={authorName}
+            nameStyle={{ fontFamily: uiFontFamily, fontSize: 14, fontWeight: 600 }}
+          />
+        </div>
+      }
+      retryAction={
+        msg.error && isUser && msg.retrySend ? (
+          <button
+            aria-label={t('web.chat.retry')}
+            className="mr-2 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-destructive font-bold text-destructive-foreground text-xs"
+            onClick={msg.retrySend}
+            title={t('web.chat.retry')}
+            type="button"
+          >
+            !
+          </button>
+        ) : undefined
+      }
+      sending={Boolean(msg.pending)}
+      tone={isUser ? 'human' : 'agent'}
+    />
   );
 });

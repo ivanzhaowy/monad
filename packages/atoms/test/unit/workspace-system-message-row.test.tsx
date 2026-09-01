@@ -152,7 +152,7 @@ test('reply actions flow below the message card and align with its content', () 
       repliedTo = target;
     }
   });
-  const replyButton = findButton(row);
+  const replyButton = findButton((row.props as { footer?: ReactNode }).footer);
   if (!replyButton?.props.onClick) throw new Error('expected an interactive reply action');
 
   replyButton.props.onClick();

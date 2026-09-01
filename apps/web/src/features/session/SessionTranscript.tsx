@@ -4,7 +4,7 @@ import type { ViewItem } from './chat-view-items';
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { atomPackSelectors, useListAtomPacksQuery } from '@monad/client-rtk';
-import { Button, cn, MorphChevron, Skeleton } from '@monad/ui';
+import { Button, cn, MorphChevron, Skeleton, ToolCallCard } from '@monad/ui';
 import { activeMessageOutlineIds, MessageOutline } from '@monad/ui/components/MessageOutline';
 import { VirtualList } from '@monad/ui/components/VirtualList';
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,8 +34,8 @@ import { useSessionContext } from './session-context';
 import { completeSessionMessageOutlineItems, sessionMessageOutlineItems } from './session-message-outline';
 import { sessionReplyPreviewTargetId } from './session-reply-preview';
 import { type SessionTranscriptModel, sessionUsesProjectMessageRoute } from './session-route-contract';
+import { sessionToolCallCardView } from './session-tool-card';
 import { useSessionUiStore } from './session-ui-store';
-import { ToolStepView } from './ToolStepView';
 
 const sessionMessageKey = (message: ViewItem): string => message.id;
 const COMPOSER_CLEARANCE = 'calc(var(--session-composer-clearance, 132px) + 24px)';
@@ -277,10 +277,7 @@ export function SessionTranscript({ model }: { model: SessionTranscriptModel }) 
             />
           </button>
         ) : isToolItem(message) ? (
-          <ToolStepView
-            sessionId={identity.currentSessionId}
-            step={message}
-          />
+          <SessionToolRows step={message} />
         ) : isMeshAgentLoginItem(message) ? (
           <MeshAgentLoginCard item={message} />
         ) : isMemorySummaryItem(message) ? (
@@ -301,7 +298,6 @@ export function SessionTranscript({ model }: { model: SessionTranscriptModel }) 
             onRestore={model.onRestore}
             replyTargetFor={replyTargetFor}
             sentFromFor={sentFromFor}
-            sessionId={identity.currentSessionId}
           />
         ) : (
           <Message
@@ -448,8 +444,7 @@ export function SummaryTranscriptTurn({
   onReply,
   onRestore,
   replyTargetFor,
-  sentFromFor,
-  sessionId
+  sentFromFor
 }: {
   assistantLabel: string;
   item: SummaryTranscriptTurnViewItem;
@@ -461,7 +456,7 @@ export function SummaryTranscriptTurn({
     message: import('./ChatMessage').Msg
   ) => (import('./ChatMessage').Msg & { label?: string }) | null | undefined;
   sentFromFor?: (message: import('./ChatMessage').Msg) => import('./ChatMessage').MessageSentFrom | undefined;
-  sessionId: SessionId;
+  sessionId?: SessionId;
 }) {
   const running = item.status === 'running';
   const [expanded, setExpanded] = useState(false);
@@ -484,9 +479,8 @@ export function SummaryTranscriptTurn({
       <div className="mt-4 grid w-full gap-5">
         {item.details.map((detail) =>
           isToolItem(detail) ? (
-            <ToolStepView
+            <SessionToolRows
               key={detail.id}
-              sessionId={sessionId}
               step={detail}
             />
           ) : isMemorySummaryItem(detail) ? (
@@ -526,5 +520,34 @@ export function SummaryTranscriptTurn({
         )}
       </div>
     </details>
+  );
+}
+
+function SessionToolRows({ step }: { step: import('./chat-view-items').ToolViewItem }) {
+  const t = useT();
+  const tools = step.kind === 'toolGroup' ? step.steps : [step];
+  return (
+    <div className="grid gap-2">
+      {tools.map((tool) => (
+        <ToolCallCard
+          key={tool.id}
+          labels={{
+            completed: t('web.plan.statusCompleted'),
+            copyCode: t('web.copyCode'),
+            copyCommand: t('web.copyCommand'),
+            copyOutput: t('web.copyOutput'),
+            copyPath: t('web.copyPath'),
+            exitCode: (code) => t('web.workplace.shell.exitCode', { code }),
+            fileRead: t('web.workplace.fileRead.read'),
+            fileReading: t('web.workplace.fileRead.reading'),
+            running: t('web.plan.statusInProgress'),
+            toolCall: t('web.workplace.shell.toolCall')
+          }}
+          status={tool.status === 'ok' ? 'success' : tool.status}
+          timestamp={tool.seq}
+          view={sessionToolCallCardView(tool)}
+        />
+      ))}
+    </div>
   );
 }

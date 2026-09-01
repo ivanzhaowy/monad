@@ -1,18 +1,19 @@
 import type { ApprovalScope, SessionId } from '@monad/protocol';
 import type { ReactNode } from 'react';
 import type { Msg } from '#/features/session/ChatMessage';
+import type { ToolGroupItem, ToolItem } from '#/features/session/chat-view-items';
 import type { PendingApproval } from '#/features/session/session-route-contract';
-import type { ToolGroupItem, ToolItem } from '#/features/session/ToolStepView';
 
+import { ComposerAskSheet, ToolCallCard } from '@monad/ui';
+import { AgentAvatar, AgentIdentity } from '@monad/ui/components/AgentAvatar';
 import { useState } from 'react';
 
 import { Message } from '#/features/session/ChatMessage';
 import { MemorySummaryDivider } from '#/features/session/MemorySummaryDivider';
 import { MeshAgentLoginCardView } from '#/features/session/MeshAgentLoginCard';
-import { ClarifyPrompt } from '#/features/session/SessionActionCards';
 import { SessionApprovalSheet } from '#/features/session/SessionApprovalSheet';
 import { SummaryTranscriptTurn } from '#/features/session/SessionTranscript';
-import { ToolStepView } from '#/features/session/ToolStepView';
+import { sessionToolCallCardView } from '#/features/session/session-tool-card';
 
 const STORY_SESSION_ID = 'story-session' as SessionId;
 
@@ -220,12 +221,65 @@ export function ClarificationExample() {
   const [answer, setAnswer] = useState('No answer yet.');
   return (
     <div className="grid gap-2">
-      <ClarifyPrompt
-        onAnswer={(response) => setAnswer(response.answer ?? response.action ?? 'No answer yet.')}
-        options={['Representative only', 'Include states', 'Include complete transcript']}
-        question="Which Storybook coverage should be included?"
+      <ComposerAskSheet
+        askedLabel="asked you a question"
+        asker={
+          <>
+            <AgentAvatar
+              agent={{ av: 'MO', name: 'Monad' }}
+              size={24}
+            />
+            <AgentIdentity name="Monad" />
+          </>
+        }
+        backLabel="Back"
+        buildAnswer={(selected, other) => [...selected, ...(other.trim() ? [other.trim()] : [])].join('\n') || null}
+        dismissLabel="Skip"
+        nextLabel="Next"
+        onAnswer={(_requestId, response) => setAnswer(response)}
+        onDismiss={() => setAnswer('Skipped')}
+        otherAriaLabel="Other answer"
+        otherPlaceholder="Other…"
+        position={1}
+        question={{
+          allowOther: true,
+          id: 'story-clarification',
+          mode: 'single',
+          options: ['Representative only', 'Include states', 'Include complete transcript'],
+          question: 'Which Storybook coverage should be included?'
+        }}
+        submitLabel="Submit"
+        total={1}
       />
       <span className="text-muted-foreground text-xs">Answer: {answer}</span>
+    </div>
+  );
+}
+
+export function ToolExample({ step }: { step: ToolGroupItem | ToolItem }) {
+  const tools = step.kind === 'toolGroup' ? step.steps : [step];
+  return (
+    <div className="grid gap-2">
+      {tools.map((tool) => (
+        <ToolCallCard
+          key={tool.id}
+          labels={{
+            completed: 'Completed',
+            copyCode: 'Copy code',
+            copyCommand: 'Copy command',
+            copyOutput: 'Copy output',
+            copyPath: 'Copy path',
+            exitCode: (code) => `Exit ${code}`,
+            fileRead: 'Read',
+            fileReading: 'Reading',
+            running: 'Running',
+            toolCall: 'Tool call'
+          }}
+          status={tool.status === 'ok' ? 'success' : tool.status}
+          timestamp={tool.seq}
+          view={sessionToolCallCardView(tool)}
+        />
+      ))}
     </div>
   );
 }
@@ -235,9 +289,9 @@ export function CompleteSessionExample() {
     <div className="grid gap-5">
       <MessageExample message={userMessage} />
       <MessageExample message={reasoningMessage} />
-      <ToolStepView step={successfulTool} />
-      <ToolStepView step={parallelTools} />
-      <ToolStepView step={skillTool} />
+      <ToolExample step={successfulTool} />
+      <ToolExample step={parallelTools} />
+      <ToolExample step={skillTool} />
       <MessageExample message={directiveMessage} />
       <ExternalLoginExample />
       <MemorySummaryDivider item={{ summary: 'Previous transcript context summarized.' }} />

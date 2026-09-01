@@ -1,6 +1,5 @@
 import type { Msg } from './ChatMessage';
 import type { MessageAttachmentView } from './message-attachment-view';
-import type { ToolGroupItem, ToolItem, ToolViewItem } from './ToolStepView';
 
 import {
   branchSourceSchema,
@@ -14,6 +13,27 @@ import {
 } from '@monad/protocol';
 
 export type MemorySummaryViewItem = Extract<UIItem, { kind: 'memory_summary' }> & { kind: 'memory_summary' };
+
+export interface ToolItem {
+  kind: 'tool';
+  id: string;
+  tool: string;
+  input?: unknown;
+  status: 'running' | 'ok' | 'error';
+  output?: string;
+  errorCode?: string;
+  display?: unknown;
+  seq?: string;
+}
+
+export interface ToolGroupItem {
+  kind: 'toolGroup';
+  id: string;
+  steps: ToolItem[];
+  seq?: string;
+}
+
+export type ToolViewItem = ToolItem | ToolGroupItem;
 
 export interface CompactCommandViewItem {
   kind: 'compact_command';

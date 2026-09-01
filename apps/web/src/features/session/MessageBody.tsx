@@ -12,8 +12,8 @@ import { ShellLink } from '#/components/ShellLink';
 import { studioPath } from '#/features/shell/routing/paths';
 import { useOptionalSessionContext } from './session-context';
 
-// Tool calls/results are NOT here — they are paired into inline ToolStepView items upstream in
-// chat.tsx's viewMessages and never reach MessageBody. This client owns the `card` and
+// Tool calls/results are paired into transcript tool items upstream and never reach MessageBody.
+// This client owns the `card` and
 // `provider_config_error` renderers; everything else degrades to markdown/text via the shared registry.
 const WEB_RENDER_CAPS: ClientRenderCaps = {
   richTypes: new Set(['card', 'provider_config_error']),

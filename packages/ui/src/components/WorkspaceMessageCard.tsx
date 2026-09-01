@@ -14,6 +14,33 @@ export interface WorkspaceMessageCardProps {
   tone: 'agent' | 'human';
 }
 
+export interface WorkspaceMessageRowProps extends WorkspaceMessageCardProps {
+  footer?: ReactNode;
+}
+
+export function WorkspaceMessageRow({ align, footer, ...card }: WorkspaceMessageRowProps) {
+  return (
+    <div className="group relative">
+      <WorkspaceMessageCard
+        align={align}
+        {...card}
+      />
+      {footer ? (
+        <div
+          className="message-actions -mt-3 mb-1 flex items-center gap-1.5"
+          style={{
+            justifyContent: align === 'start' ? 'flex-start' : 'flex-end',
+            paddingLeft: align === 'start' ? 44 : 0,
+            paddingRight: align === 'start' ? 0 : 44
+          }}
+        >
+          {footer}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function WorkspaceMessageCard({
   align,
   attachments,

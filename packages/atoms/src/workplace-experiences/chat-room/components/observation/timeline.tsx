@@ -2,7 +2,7 @@ import type { MeshAgentStreamView, Participant } from '../../../experience/types
 import type { AgentObservationCard } from './card-projection.ts';
 import type { ObservationItem, ObservationTimelineEntry } from './types.ts';
 
-import { DefaultObservationToolPair, ObservationMeta, ObservationText } from '@monad/ui';
+import { DefaultObservationToolPair, ObservationMeta, ObservationText, ToolCallCard } from '@monad/ui';
 import { memo } from 'react';
 
 import { codexItemSummary } from '../../../../agent-adapters/codex/observation/observation-message-group.ts';
@@ -451,33 +451,34 @@ function ObservationTimelineCard({
         );
       }
     }
+    const status = observationToolVisualStatus({
+      completed: !!result,
+      status: toolEvent?.tool?.status
+    });
     return (
-      <ObservationToolCardShell
-        header={
-          <ObservationMeta
-            compact
-            label="tool call"
-            quiet
-            showSource={false}
-            source={provider}
-            title={toolEvent ? toolPairName(toolEvent) : 'tool'}
-          />
-        }
-        kind="tool"
-        status={observationToolVisualStatus({
-          completed: !!result,
-          status: toolEvent?.tool?.status
-        })}
+      <ToolCallCard
+        labels={{
+          completed: t('web.plan.statusCompleted'),
+          copyCode: t('web.copyCode'),
+          copyCommand: t('web.copyCommand'),
+          copyOutput: t('web.copyOutput'),
+          copyPath: t('web.copyPath'),
+          exitCode: (code) => t('web.workplace.shell.exitCode', { code }),
+          fileRead: t('web.workplace.fileRead.read'),
+          fileReading: t('web.workplace.fileRead.reading'),
+          running: t('web.plan.statusInProgress'),
+          toolCall: t('web.workplace.shell.toolCall')
+        }}
+        status={status === undefined ? 'running' : status}
         timestamp={entry.timestamp}
-      >
-        <DefaultObservationToolPair
-          callText={toolCallSummary(call?.text ?? '')}
-          callTool={call?.tool?.name}
-          provider={provider}
-          resultText={result?.text ?? ''}
-          resultTool={result?.tool?.name}
-        />
-      </ObservationToolCardShell>
+        view={{
+          kind: 'generic',
+          input: call?.tool?.input ?? toolCallSummary(call?.text ?? ''),
+          output: result?.tool?.output ?? result?.text,
+          provider,
+          tool: toolEvent ? toolPairName(toolEvent) : 'tool'
+        }}
+      />
     );
   }
   const entryEvent = entry.kind === 'public' ? cardEvent(entry.card) : undefined;
