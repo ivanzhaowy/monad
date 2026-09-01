@@ -38,6 +38,25 @@ configureMeshAgentObservationAdapterResolver((provider) =>
   builtinAgentAdapters.find((adapter) => adapter.provider === provider)
 );
 
+test('Codex approval and ask requests stay in the composer instead of the observation timeline', () => {
+  const events = meshAgentNeutralStreamItems({
+    id: 'mesh_codex_interactions',
+    provider: 'codex',
+    mode: 'events',
+    output: [
+      JSON.stringify({ id: 1, method: 'item/commandExecution/requestApproval', params: { command: 'bun test' } }),
+      JSON.stringify({ id: 2, method: 'item/permissions/requestApproval', params: { reason: 'Read the workspace' } }),
+      JSON.stringify({ id: 3, method: 'tool/requestUserInput', params: { question: 'Which option?' } }),
+      JSON.stringify({
+        method: 'item/completed',
+        params: { item: { id: 'message_1', type: 'agentMessage', text: 'Done.' }, turnId: 'turn_1' }
+      })
+    ].join('\n')
+  });
+
+  expect(events.map(({ kind, text }) => ({ kind, text }))).toEqual([{ kind: 'assistant-message', text: 'Done.' }]);
+});
+
 test('Codex live and history records project the same turn boundaries', () => {
   const live = meshAgentNeutralStreamItems({
     id: 'mesh_codex_live',

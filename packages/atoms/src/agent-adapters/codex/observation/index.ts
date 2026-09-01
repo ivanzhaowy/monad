@@ -72,8 +72,23 @@ function isCodexIntermediateHistoryRecord(record: Record<string, unknown>, compl
 
 function codexHistoryEntries(entries: MeshAgentObservationJsonRecordEntry[]): MeshAgentObservationJsonRecordEntry[] {
   const completedItemIds = codexCompletedHistoryItemIds(entries);
-  if (completedItemIds.size === 0) return entries;
-  return entries.filter((entry) => !isCodexIntermediateHistoryRecord(entry.record, completedItemIds));
+  return entries.filter(
+    (entry) =>
+      !codexComposerInteractionRecord(entry.record) && !isCodexIntermediateHistoryRecord(entry.record, completedItemIds)
+  );
+}
+
+const CODEX_COMPOSER_INTERACTION_METHODS = new Set([
+  'applyPatchApproval',
+  'execCommandApproval',
+  'item/commandExecution/requestApproval',
+  'item/fileChange/requestApproval',
+  'item/permissions/requestApproval',
+  'tool/requestUserInput'
+]);
+
+function codexComposerInteractionRecord(record: Record<string, unknown>): boolean {
+  return CODEX_COMPOSER_INTERACTION_METHODS.has(textValue(record.method) ?? '');
 }
 
 function codexObservationIdentity(event: MeshAgentObservationEvent): string | undefined {
