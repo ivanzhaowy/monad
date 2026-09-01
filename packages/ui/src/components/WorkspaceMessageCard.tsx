@@ -20,7 +20,10 @@ export interface WorkspaceMessageRowProps extends WorkspaceMessageCardProps {
 
 export function WorkspaceMessageRow({ align, footer, ...card }: WorkspaceMessageRowProps) {
   return (
-    <div className="group relative">
+    <div
+      className="group relative"
+      data-pending={card.sending || undefined}
+    >
       <WorkspaceMessageCard
         align={align}
         {...card}

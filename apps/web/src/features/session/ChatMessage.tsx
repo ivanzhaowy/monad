@@ -437,6 +437,7 @@ export const Message = memo(function Message({
         ) : null}
         {canReply ? (
           <MessageAction
+            aria-label={t('web.chat.reply')}
             className="h-6 gap-1 px-1.5 text-[11px] opacity-0 transition-none focus-visible:opacity-100 group-hover:opacity-100 [@media_(hover:none),(pointer:coarse)]:opacity-100"
             onClick={() => onReply?.(msg)}
             tooltip={t('web.chat.reply')}
