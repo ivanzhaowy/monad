@@ -6,7 +6,7 @@
   },
   "dependencies": {
     "@monad/sdk-atom": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@types/bun": "^1.4.0"

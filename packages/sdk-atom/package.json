@@ -5,7 +5,7 @@
     "@monad/agent-protocol": "workspace:*",
     "@monad/agent-runtime": "workspace:*",
     "@monad/protocol": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@monad/i18n": "workspace:*",

@@ -889,10 +889,6 @@
     will-change: transform;
   }
 
-  .workspace-home-shell[data-launching="true"] .workspace-home-background::after {
-    opacity: 1;
-  }
-
   .dark .workspace-home-background::before {
     opacity: 0.24;
   }
@@ -907,6 +903,10 @@
     );
     mix-blend-mode: screen;
     opacity: 0.68;
+  }
+
+  .workspace-home-shell[data-launching="true"] .workspace-home-background::after {
+    opacity: 1;
   }
 
   .workspace-home-content {

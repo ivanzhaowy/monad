@@ -8,7 +8,7 @@
     "@monad/logger": "workspace:*",
     "@monad/sdk-atom": "workspace:*",
     "node-forge": "^1.4.0",
-    "zod": "^4.4.3"
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@types/bun": "^1.4.0",

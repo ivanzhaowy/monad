@@ -23,7 +23,15 @@ const context = { providerSessionRef: 'session-lines', workingPath: '/tmp/projec
 const codexAppServerTurn = {
   id: 'turn_1',
   items: [
-    { type: 'agentMessage', id: 'msg_1', text: 'from app-server', phase: null, memoryCitation: null, delivery: null }
+    {
+      type: 'agentMessage',
+      id: 'msg_1',
+      text: 'from app-server',
+      phase: null,
+      memoryCitation: null,
+      delivery: null,
+      questions: null
+    }
   ],
   itemsView: 'full',
   status: 'completed',
@@ -35,7 +43,17 @@ const codexAppServerTurn = {
 const codexAppServerSecondTurn = {
   ...codexAppServerTurn,
   id: 'turn_2',
-  items: [{ type: 'agentMessage', id: 'msg_2', text: 'second turn', phase: null, memoryCitation: null, delivery: null }]
+  items: [
+    {
+      type: 'agentMessage',
+      id: 'msg_2',
+      text: 'second turn',
+      phase: null,
+      memoryCitation: null,
+      delivery: null,
+      questions: null
+    }
+  ]
 };
 
 function objectValue(value: unknown): Record<string, unknown> | undefined {
@@ -53,7 +71,15 @@ function fixtureCodexTurns(
       const item = data?.type === 'item.completed' ? objectValue(data.item) : undefined;
       if (item?.type !== 'agent_message' || typeof item.id !== 'string' || typeof item.text !== 'string') return [];
       return [
-        { type: 'agentMessage', id: item.id, text: item.text, phase: null, memoryCitation: null, delivery: null }
+        {
+          type: 'agentMessage',
+          id: item.id,
+          text: item.text,
+          phase: null,
+          memoryCitation: null,
+          delivery: null,
+          questions: null
+        }
       ];
     });
     return {

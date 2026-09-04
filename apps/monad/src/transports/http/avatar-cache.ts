@@ -14,6 +14,7 @@ import bigSmile from '@dicebear/styles/big-smile.json' with { type: 'json' };
 import blobs from '@dicebear/styles/blobs.json' with { type: 'json' };
 import bottts from '@dicebear/styles/bottts.json' with { type: 'json' };
 import botttsNeutral from '@dicebear/styles/bottts-neutral.json' with { type: 'json' };
+import cameo from '@dicebear/styles/cameo.json' with { type: 'json' };
 import clay from '@dicebear/styles/clay.json' with { type: 'json' };
 import constellation from '@dicebear/styles/constellation.json' with { type: 'json' };
 import critters from '@dicebear/styles/critters.json' with { type: 'json' };
@@ -23,6 +24,7 @@ import cutouts from '@dicebear/styles/cutouts.json' with { type: 'json' };
 import disco from '@dicebear/styles/disco.json' with { type: 'json' };
 import dylan from '@dicebear/styles/dylan.json' with { type: 'json' };
 import funEmoji from '@dicebear/styles/fun-emoji.json' with { type: 'json' };
+import gaze from '@dicebear/styles/gaze.json' with { type: 'json' };
 import glass from '@dicebear/styles/glass.json' with { type: 'json' };
 import glyphs from '@dicebear/styles/glyphs.json' with { type: 'json' };
 import icons from '@dicebear/styles/icons.json' with { type: 'json' };
@@ -34,6 +36,7 @@ import lineFace from '@dicebear/styles/line-face.json' with { type: 'json' };
 import loops from '@dicebear/styles/loops.json' with { type: 'json' };
 import loreleiStyle from '@dicebear/styles/lorelei.json' with { type: 'json' };
 import loreleiNeutral from '@dicebear/styles/lorelei-neutral.json' with { type: 'json' };
+import marbles from '@dicebear/styles/marbles.json' with { type: 'json' };
 import micah from '@dicebear/styles/micah.json' with { type: 'json' };
 import miniavs from '@dicebear/styles/miniavs.json' with { type: 'json' };
 import moods from '@dicebear/styles/moods.json' with { type: 'json' };
@@ -47,10 +50,13 @@ import pixelArtNeutral from '@dicebear/styles/pixel-art-neutral.json' with { typ
 import pixelbot from '@dicebear/styles/pixelbot.json' with { type: 'json' };
 import planets from '@dicebear/styles/planets.json' with { type: 'json' };
 import rings from '@dicebear/styles/rings.json' with { type: 'json' };
+import shadows from '@dicebear/styles/shadows.json' with { type: 'json' };
 import shapeGrid from '@dicebear/styles/shape-grid.json' with { type: 'json' };
 import shapes from '@dicebear/styles/shapes.json' with { type: 'json' };
+import slice from '@dicebear/styles/slice.json' with { type: 'json' };
 import sprouts from '@dicebear/styles/sprouts.json' with { type: 'json' };
 import squircles from '@dicebear/styles/squircles.json' with { type: 'json' };
+import stack from '@dicebear/styles/stack.json' with { type: 'json' };
 import stripes from '@dicebear/styles/stripes.json' with { type: 'json' };
 import thumbs from '@dicebear/styles/thumbs.json' with { type: 'json' };
 import toonHead from '@dicebear/styles/toon-head.json' with { type: 'json' };
@@ -77,6 +83,7 @@ const STYLE_DEFINITIONS: Record<AvatarStyle, unknown> = {
   blobs,
   bottts,
   'bottts-neutral': botttsNeutral,
+  cameo,
   clay,
   constellation,
   critters,
@@ -86,6 +93,7 @@ const STYLE_DEFINITIONS: Record<AvatarStyle, unknown> = {
   disco,
   dylan,
   'fun-emoji': funEmoji,
+  gaze,
   glass,
   glyphs,
   icons,
@@ -97,6 +105,7 @@ const STYLE_DEFINITIONS: Record<AvatarStyle, unknown> = {
   loops,
   lorelei: loreleiStyle,
   'lorelei-neutral': loreleiNeutral,
+  marbles,
   micah,
   miniavs,
   moods,
@@ -110,10 +119,13 @@ const STYLE_DEFINITIONS: Record<AvatarStyle, unknown> = {
   pixelbot,
   planets,
   rings,
+  shadows,
   'shape-grid': shapeGrid,
   shapes,
+  slice,
   sprouts,
   squircles,
+  stack,
   stripes,
   thumbs,
   'toon-head': toonHead,

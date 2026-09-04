@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
 
-const ui = (await import('../../src/experiences/kanban.js')) as Record<string, unknown>;
+const ui = {
+  ...(await import('../../src/experiences/kanban/client-logic.ts')),
+  memberCardPresentation: (await import('../../src/experiences/kanban/client.tsx')).memberCardPresentation
+} as Record<string, unknown>;
 
 const waitingTask = {
   id: 'task-product',

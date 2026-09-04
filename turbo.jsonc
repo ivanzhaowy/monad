@@ -128,7 +128,7 @@
         "generated/**",
         "src/catalog-types.ts",
         "src/routeTree.gen.ts",
-        "src/experiences/kanban.js",
+        "dist/experiences/kanban.js",
         "native/common/atlas.h",
         "*.schema.json"
       ]

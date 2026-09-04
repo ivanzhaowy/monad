@@ -93,7 +93,7 @@ const mockCanvasExperience = {
 // The real Power Pack Kanban module is served through the same pack-relative asset route used after
 // installation. chat-room stays a host-component, mirroring production.
 const kanbanExperienceModule = readFileSync(
-  new URL('../../../../packages/monad-power-pack/src/experiences/kanban.js', import.meta.url),
+  new URL('../../../../packages/monad-power-pack/dist/experiences/kanban.js', import.meta.url),
   'utf8'
 );
 const kanbanExperience = {

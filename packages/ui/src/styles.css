@@ -938,20 +938,20 @@
     box-shadow: none;
   }
 
-  .chat-input-chrome:has(.chat-input-content :is(input, textarea, [contenteditable="true"]):focus) .chat-input-aurora,
-  .chat-input-chrome--voice-active .chat-input-aurora {
+  .chat-input-chrome--voice-active .chat-input-aurora,
+  .chat-input-chrome:has(.chat-input-content :is(input, textarea, [contenteditable="true"]):focus) .chat-input-aurora {
     opacity: 1;
   }
 
+  .chat-input-chrome--voice-active .chat-input-aurora-gradient,
+  .chat-input-chrome--voice-active .chat-input-aurora-border-pulse,
+  .chat-input-chrome--voice-active .chat-input-aurora-glow-pulse,
   .chat-input-chrome:has(.chat-input-content :is(input, textarea, [contenteditable="true"]):focus)
     .chat-input-aurora-gradient,
   .chat-input-chrome:has(.chat-input-content :is(input, textarea, [contenteditable="true"]):focus)
     .chat-input-aurora-border-pulse,
   .chat-input-chrome:has(.chat-input-content :is(input, textarea, [contenteditable="true"]):focus)
-    .chat-input-aurora-glow-pulse,
-  .chat-input-chrome--voice-active .chat-input-aurora-gradient,
-  .chat-input-chrome--voice-active .chat-input-aurora-border-pulse,
-  .chat-input-chrome--voice-active .chat-input-aurora-glow-pulse {
+    .chat-input-aurora-glow-pulse {
     animation-play-state: running;
   }
 
