@@ -395,6 +395,34 @@ test('Claude Code observation maps server errors to readable system events', () 
   ]);
 });
 
+test('Claude Code result reports the SDK turn duration on the completed observation', () => {
+  const output = JSON.stringify({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    result: 'Inspection complete.',
+    duration_ms: 842,
+    duration_api_ms: 700,
+    uuid: 'result_duration'
+  });
+
+  expect(
+    meshAgentStreamItems({ id: 'mesh_claude_duration', provider: 'claude-code', output }).map((item) => ({
+      id: item.id,
+      providerEventType: item.providerEventType,
+      durationMs: item.durationMs,
+      text: item.text
+    }))
+  ).toEqual([
+    {
+      id: 'result_duration:result',
+      providerEventType: 'result',
+      durationMs: 842,
+      text: 'Inspection complete.'
+    }
+  ]);
+});
+
 test('Qwen Code observation uses SDK-shaped assistant and result messages', () => {
   const output = [
     JSON.stringify({

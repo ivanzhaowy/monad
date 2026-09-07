@@ -295,6 +295,7 @@ export function claudeRecordEvents(
   }
   if (isClaudeResultMessage(record)) {
     const subtype = textValue(record.subtype);
+    const reportedDurationMs = numberValue((record as Record<string, unknown>).duration_ms);
     return [
       ...observation({
         id: claudeTopLevelProjectionId(base, recordIndex, 'result', indexedId),
@@ -303,6 +304,7 @@ export function claudeRecordEvents(
         source: 'claude-code-sdk',
         providerEventType: record.is_error && subtype ? subtype : 'result',
         turnEndReason: record.is_error ? 'error' : turnEndReasonFromStopValue(subtype),
+        durationMs: reportedDurationMs !== undefined && reportedDurationMs >= 0 ? reportedDurationMs : undefined,
         raw: record
       }),
       ...permissionDenialEvents(
