@@ -173,6 +173,26 @@ for (const kind of TRANSPORTS) {
           totalSize: 1
         });
 
+        const unfilteredListRes = await t.fetch(`/a2a/agents/${agent.id}`, rpc('ListTasks', 4, {}));
+        expect(unfilteredListRes.status).toBe(200);
+        const unfilteredListBody = (await unfilteredListRes.json()) as typeof listBody;
+        if (!unfilteredListBody.result) {
+          throw new Error(`Unfiltered ListTasks failed: ${JSON.stringify(unfilteredListBody.error)}`);
+        }
+        expect({
+          jsonrpc: unfilteredListBody.jsonrpc,
+          id: unfilteredListBody.id,
+          tasks: unfilteredListBody.result.tasks.map((task) => ({ id: task.id, state: task.status.state })),
+          pageSize: unfilteredListBody.result.pageSize,
+          totalSize: unfilteredListBody.result.totalSize
+        }).toEqual({
+          jsonrpc: '2.0',
+          id: 4,
+          tasks: [{ id: taskId, state: 'TASK_STATE_COMPLETED' }],
+          pageSize: 50,
+          totalSize: 1
+        });
+
         const streamRes = await t.fetch(
           `/a2a/agents/${agent.id}`,
           rpc('SendStreamingMessage', 2, sendParams('hi again'))
