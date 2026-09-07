@@ -32,6 +32,7 @@ import {
   toolCategoryByName,
   turnEndReasonFromStopValue
 } from '../shared/observation/observation-projection.ts';
+import { claudeInputMessageIds, claudeResourceLinks } from './message-metadata.ts';
 import { reconcileClaudeStreamEvents } from './observation-stream.ts';
 import { claudeCodeToolRuns } from './tool-runs.ts';
 
@@ -147,6 +148,7 @@ function claudeContentEvents(args: {
   recordIndex: number;
   indexedId: boolean;
   providerEventType: string;
+  inputMessageIds?: [string, ...string[]];
   createdAt?: string;
   raw: unknown;
   textRole: Extract<ObservationRole, 'agent' | 'user'>;
@@ -154,6 +156,7 @@ function claudeContentEvents(args: {
   if (typeof args.content === 'string') {
     return observation({
       id: claudeProjectionId(args.id, args.recordIndex, 'message', args.indexedId),
+      inputMessageIds: args.inputMessageIds,
       role: args.textRole,
       text: args.content,
       source: 'claude-code-sdk',
@@ -169,6 +172,7 @@ function claudeContentEvents(args: {
     if (item.type === 'text') {
       return observation({
         id: claudeProjectionId(args.id, args.recordIndex, `message:${partIndex}`, args.indexedId),
+        inputMessageIds: args.inputMessageIds,
         role: args.textRole,
         text: textValue(item.text),
         source: 'claude-code-sdk',
@@ -182,6 +186,7 @@ function claudeContentEvents(args: {
       if (!text) return [];
       return thinkingObservation({
         id: claudeProjectionId(args.id, args.recordIndex, `thinking:${partIndex}`, args.indexedId),
+        inputMessageIds: args.inputMessageIds,
         text,
         source: 'claude-code-sdk',
         providerEventType: String(item.type),
@@ -195,6 +200,7 @@ function claudeContentEvents(args: {
       const inputText = input === undefined ? '' : ` ${typeof input === 'string' ? input : JSON.stringify(input)}`;
       return observation({
         id: claudeProjectionId(args.id, args.recordIndex, `tool:${partIndex}`, args.indexedId),
+        inputMessageIds: args.inputMessageIds,
         role: 'tool',
         text: `Tool call ${tool}${inputText}`,
         source: 'claude-code-sdk',
@@ -211,6 +217,7 @@ function claudeContentEvents(args: {
     if (item.type === 'tool_result') {
       return observation({
         id: claudeProjectionId(args.id, args.recordIndex, `tool-result:${partIndex}`, args.indexedId),
+        inputMessageIds: args.inputMessageIds,
         role: 'tool',
         text: rawTextValue(item.content) ?? JSON.stringify(item.content ?? item),
         source: 'claude-code-sdk',
@@ -241,6 +248,7 @@ function claudeTopLevelProjectionId(base: string, recordIndex: number, part: str
 
 function claudeToolCallId(event: MeshAgentObservationEvent): string | undefined {
   if (event.role !== 'tool') return undefined;
+  if (event.tool?.callId) return event.tool.callId;
   const partIndexMatch = /:(?:tool|tool-result):(\d+)$/.exec(event.id);
   const partIndex = partIndexMatch ? Number(partIndexMatch[1]) : undefined;
   for (const rawEvent of event.provenance.rawEvents) {
@@ -283,6 +291,7 @@ export function claudeRecordEvents(
 ): MeshAgentObservationEvent[] {
   const base = claudeRecordBaseId(id, record);
   const indexedId = textValue(record.uuid) === undefined;
+  const inputMessageIds = claudeInputMessageIds(record);
   if (record.type === 'rate_limit_event') {
     return observation({
       id: claudeTopLevelProjectionId(base, recordIndex, 'rate-limit', indexedId),
@@ -299,6 +308,7 @@ export function claudeRecordEvents(
     return [
       ...observation({
         id: claudeTopLevelProjectionId(base, recordIndex, 'result', indexedId),
+        inputMessageIds,
         role: record.is_error ? 'system' : 'agent',
         text: claudeResultText(record),
         source: 'claude-code-sdk',
@@ -327,6 +337,7 @@ export function claudeRecordEvents(
       recordIndex,
       indexedId,
       providerEventType: record.type,
+      inputMessageIds,
       createdAt,
       raw: record,
       textRole: record.type === 'user' ? 'user' : 'agent'
@@ -398,6 +409,7 @@ export function claudeRecordEvents(
         if (text === undefined || text.length === 0) return [];
         return thinkingObservation({
           id: claudeProjectionId(base, recordIndex, 'thinking-delta', indexedId),
+          inputMessageIds,
           text,
           source: 'claude-code-sdk',
           providerEventType: 'thinking_delta',
@@ -408,6 +420,7 @@ export function claudeRecordEvents(
       if (d.type === 'input_json_delta') {
         return observation({
           id: claudeProjectionId(base, recordIndex, 'stream-boundary', indexedId),
+          inputMessageIds,
           role: 'system',
           text: String(e.type),
           source: 'claude-code-sdk',
@@ -418,6 +431,7 @@ export function claudeRecordEvents(
       const text = rawTextValue(d.text);
       return observation({
         id: claudeProjectionId(base, recordIndex, 'delta', indexedId),
+        inputMessageIds,
         role: 'agent',
         text,
         source: 'claude-code-sdk',
@@ -428,6 +442,7 @@ export function claudeRecordEvents(
     }
     return observation({
       id: claudeProjectionId(base, recordIndex, 'stream-boundary', indexedId),
+      inputMessageIds,
       role: 'system',
       text: String(e.type),
       source: 'claude-code-sdk',
@@ -436,6 +451,38 @@ export function claudeRecordEvents(
     });
   }
   if (isClaudeSystemMessage(record)) {
+    if (loose.subtype === 'task_notification') {
+      const callId = textValue(loose.tool_use_id);
+      const summary = textValue(loose.summary);
+      const outputFile = textValue(loose.output_file);
+      const resourceLinks = claudeResourceLinks(loose.resource_links);
+      const status = textValue(loose.status) ?? 'completed';
+      const durationMs = numberValue(recordValue(loose.usage)?.duration_ms);
+      if (callId) {
+        return observation({
+          id: claudeProjectionId(base, recordIndex, 'task-result', indexedId),
+          role: 'tool',
+          text: summary ?? `Task ${status}`,
+          source: 'claude-code-sdk',
+          providerEventType: 'tool_result',
+          tool: {
+            name: 'Task',
+            callId,
+            status,
+            ...(durationMs !== undefined && durationMs >= 0 ? { durationMs } : {}),
+            output:
+              resourceLinks.length > 0 || outputFile
+                ? {
+                    ...(summary ? { summary } : {}),
+                    ...(outputFile ? { outputFile } : {}),
+                    ...(resourceLinks.length > 0 ? { resourceLinks } : {})
+                  }
+                : (summary ?? status)
+          },
+          raw: record
+        });
+      }
+    }
     if (loose.subtype === 'init' && Array.isArray(loose.mcp_servers) && loose.mcp_servers.length > 0) {
       const servers = loose.mcp_servers.flatMap((value) => {
         const server = recordValue(value);
@@ -476,6 +523,7 @@ export function claudeRecordEvents(
       if (estimatedTokens !== undefined) {
         return thinkingObservation({
           id: `${base}:thinking-tokens`,
+          inputMessageIds,
           text: `Thinking… ${Math.trunc(estimatedTokens)} tokens`,
           source: 'claude-code-sdk',
           providerEventType: 'thinking_tokens_delta',

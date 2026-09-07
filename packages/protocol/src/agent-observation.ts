@@ -99,6 +99,9 @@ export type AgentObservationProgress = z.infer<typeof agentObservationProgressSc
 export const agentObservationEventSchema = z.object({
   id: z.string().min(1),
   dedupeKey: z.string().min(1).optional(),
+  // Provider-native input ids this event answers. A list preserves providers that batch several sends
+  // into one turn while keeping the join independent of Monad transcript ids.
+  inputMessageIds: z.array(z.string().min(1)).nonempty().max(64).optional(),
   kind: agentObservationKindSchema,
   // A streaming fragment (a token/delta of a larger message) vs a settled event. Consumers
   // coalesce consecutive streaming fragments of the same kind into one rendered block.

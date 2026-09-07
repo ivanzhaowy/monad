@@ -103,6 +103,7 @@ export function providerIsoTimestamp(value: string | undefined): string | undefi
 
 export function observation(args: {
   id: string;
+  inputMessageIds?: [string, ...string[]];
   projection?: MeshAgentObservationEvent['projection'];
   role: ObservationRole;
   text?: string;
@@ -125,6 +126,7 @@ export function observation(args: {
   const build = (tool: MeshAgentObservationTool | undefined) =>
     meshAgentObservationEventSchema.safeParse({
       id: args.id,
+      inputMessageIds: args.inputMessageIds,
       projection: args.projection,
       role: args.role,
       text,
@@ -150,6 +152,7 @@ export function observation(args: {
 
 export function thinkingObservation(args: {
   id: string;
+  inputMessageIds?: [string, ...string[]];
   text?: string;
   source: ObservationSource;
   providerEventType?: string;

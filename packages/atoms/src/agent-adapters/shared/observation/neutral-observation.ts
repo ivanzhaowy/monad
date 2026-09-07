@@ -125,6 +125,7 @@ export function toAgentObservationEvent(
     return {
       id: event.id,
       ...(event.dedupeKey ? { dedupeKey: event.dedupeKey } : {}),
+      ...(event.inputMessageIds ? { inputMessageIds: event.inputMessageIds } : {}),
       kind: 'unknown',
       streaming: false,
       text: event.text,
@@ -146,6 +147,7 @@ export function toAgentObservationEvent(
   const event_: AgentObservationEvent = {
     id: event.id,
     ...(event.dedupeKey ? { dedupeKey: event.dedupeKey } : {}),
+    ...(event.inputMessageIds ? { inputMessageIds: event.inputMessageIds } : {}),
     kind,
     streaming: projector?.isStreamingFragment?.(event) ?? isStreamingObservationFragment(event),
     provenance: { contractEvents: [event] }

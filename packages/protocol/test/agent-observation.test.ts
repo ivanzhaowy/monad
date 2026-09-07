@@ -63,6 +63,26 @@ test('a streaming assistant fragment carries text and no tool/reason', () => {
   expect(parsed.reason).toBeUndefined();
 });
 
+test('an assistant reply carries a bounded set of provider message correlations', () => {
+  expect(
+    agentObservationEventSchema.parse({
+      id: 'e-reply',
+      kind: 'assistant-message',
+      streaming: false,
+      text: 'done',
+      inputMessageIds: ['user-1', 'user-2'],
+      provenance
+    })
+  ).toEqual({
+    id: 'e-reply',
+    kind: 'assistant-message',
+    streaming: false,
+    text: 'done',
+    inputMessageIds: ['user-1', 'user-2'],
+    provenance
+  });
+});
+
 test('a tool-call decodes to a structured tool payload, not pre-formatted text', () => {
   const parsed = agentObservationEventSchema.parse({
     id: 'e2',

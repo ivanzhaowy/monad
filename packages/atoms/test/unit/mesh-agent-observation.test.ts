@@ -423,6 +423,91 @@ test('Claude Code result reports the SDK turn duration on the completed observat
   ]);
 });
 
+test('Claude Code observations preserve the user messages that triggered a reply', () => {
+  const output = JSON.stringify({
+    type: 'assistant',
+    uuid: 'assistant_correlated',
+    user_message_uuid: 'user_second',
+    user_message_uuids: ['user_first', 'user_second'],
+    message: { role: 'assistant', content: [{ type: 'text', text: 'Both requests are handled.' }] }
+  });
+
+  expect(
+    meshAgentNeutralStreamItems({ id: 'mesh_claude_reply', provider: 'claude-code', output }).map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      inputMessageIds: item.inputMessageIds,
+      text: item.text
+    }))
+  ).toEqual([
+    {
+      id: 'assistant_correlated:message:0',
+      kind: 'assistant-message',
+      inputMessageIds: ['user_first', 'user_second'],
+      text: 'Both requests are handled.'
+    }
+  ]);
+});
+
+test('Claude Code background task notifications retain referenced MCP resources', () => {
+  const output = JSON.stringify({
+    type: 'system',
+    subtype: 'task_notification',
+    uuid: 'task_notification_1',
+    task_id: 'task_1',
+    tool_use_id: 'tool_task_1',
+    status: 'completed',
+    output_file: '/tmp/task-1.output',
+    summary: 'Created the report.',
+    usage: { total_tokens: 12, tool_uses: 1, duration_ms: 640 },
+    resource_links: [
+      {
+        uri: 'file:///workspace/report.md',
+        name: 'report.md',
+        title: 'Generated report',
+        mimeType: 'text/markdown',
+        size: 128,
+        annotations: { audience: ['user'] }
+      }
+    ]
+  });
+
+  expect(
+    meshAgentNeutralStreamItems({ id: 'mesh_claude_task', provider: 'claude-code', output }).map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      text: item.text,
+      tool: item.tool
+    }))
+  ).toEqual([
+    {
+      id: 'task_notification_1:task-result',
+      kind: 'tool-result',
+      text: 'Created the report.',
+      tool: {
+        name: 'Task',
+        callId: 'tool_task_1',
+        status: 'completed',
+        durationMs: 640,
+        output: {
+          summary: 'Created the report.',
+          outputFile: '/tmp/task-1.output',
+          resourceLinks: [
+            {
+              uri: 'file:///workspace/report.md',
+              name: 'report.md',
+              title: 'Generated report',
+              mimeType: 'text/markdown',
+              size: 128,
+              annotations: { audience: ['user'] }
+            }
+          ]
+        }
+      }
+    }
+  ]);
+});
+
 test('Qwen Code observation uses SDK-shaped assistant and result messages', () => {
   const output = [
     JSON.stringify({

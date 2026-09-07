@@ -24,6 +24,7 @@ export type MeshAgentObservationTool = z.infer<typeof meshAgentObservationToolSc
 export const meshAgentObservationEventSchema = z.object({
   id: z.string().min(1),
   dedupeKey: z.string().min(1).optional(),
+  inputMessageIds: z.array(z.string().min(1)).nonempty().max(64).optional(),
   projection: z.enum(['normalized', 'unknown']).optional(),
   role: meshAgentObservationRoleSchema,
   text: z.string().min(1),
