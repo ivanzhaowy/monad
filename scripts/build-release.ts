@@ -270,6 +270,9 @@ try {
         target: `bun-${t.os}-${t.arch}${t.libc ? `-${t.libc}` : ''}` as Bun.Build.CompileTarget,
         outfile: join(binDir, binName)
       },
+      bytecode: true,
+      bytecodeDepth: 0,
+      format: 'esm',
       // Assets keep clean paths; entry wrappers get hashes to prevent name collisions when two
       // web files share the same basename (e.g. _not-found.html + _not-found.txt → _not-found.js).
       naming: { entry: '[dir]/[name]-[hash].[ext]', asset: '[dir]/[name].[ext]' },

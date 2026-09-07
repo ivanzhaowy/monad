@@ -33,9 +33,10 @@ interface DaemonTcpListenOptions {
   port: number;
   maxRequestBodySize: number;
   tls?: {
-    key: Blob;
-    cert: Blob;
+    key: ReturnType<typeof Bun.file>;
+    cert: ReturnType<typeof Bun.file>;
   };
+  http2?: true;
   http3?: true;
 }
 
@@ -51,6 +52,7 @@ export function buildDaemonTcpListenOptions(args: {
     ...(args.tlsCert
       ? {
           tls: { key: Bun.file(args.tlsCert.keyPath), cert: Bun.file(args.tlsCert.certPath) },
+          http2: true as const,
           http3: true as const
         }
       : {})

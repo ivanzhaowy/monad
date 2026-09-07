@@ -97,15 +97,30 @@ shell activation block above has not been loaded by the current shell.
 
 ### Upgrading the Bun version
 
-```json
-"packageManager": "bun@1.3.15"
-```
+Update the root runtime pin:
 
 ```json
-"image": "oven/bun:1.3.15"
+"packageManager": "bun@1.4.2"
 ```
 
-Every developer's environment picks up the new version automatically on next `cd`.
+Then update every pinned `oven/bun` image tag and digest under `docker/`:
+
+```sh
+rg -n 'oven/bun:' docker
+```
+
+Resolve digests from the published multi-platform image manifests; do not reuse a
+digest from an older Bun tag. Verify the synchronized pins with:
+
+```sh
+mise install
+mise exec -- bun --version
+mise exec -- bun install --frozen-lockfile
+```
+
+Every developer's mise-managed environment picks up the new version automatically on
+the next `cd`. GitHub Actions reads the root `packageManager` pin, while Docker builds
+use the explicit image pins above.
 
 ## Getting started
 
