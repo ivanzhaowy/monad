@@ -15,7 +15,7 @@ function obscuraBinaryAssetName(): string {
   return `obscura-${arch}-${os}`;
 }
 
-export type ObscuraDownloadProgress = DownloadProgress & { assetName: string };
+type ObscuraDownloadProgress = DownloadProgress & { assetName: string };
 
 async function ensureObscuraBinary(
   home: string,

@@ -620,20 +620,20 @@ test.describe('workplace experience atoms', () => {
       `[data-session-ui-instance="project:${projectRouteId}:session:${alphaSessionId}"]`
     );
     const firstMessage = alphaSurface.getByText('Alpha first message', { exact: true });
+    const lastMessage = alphaSurface.getByText('Alpha response 13', { exact: false });
     const transcript = alphaSurface.locator('.scwf-scroll[role="log"]');
-    await expect(page.getByText('Alpha response 13', { exact: false })).toBeVisible();
-    await transcript.evaluate((node) => {
-      node.scrollTop = 0;
-    });
-    await expect(firstMessage).toBeVisible();
+    const scrollToFirstMessage = async () => {
+      await expect(lastMessage).toBeVisible();
+      await transcript.hover();
+      await page.mouse.wheel(0, -10_000);
+      await expect(firstMessage).toBeVisible();
+    };
+    await scrollToFirstMessage();
     for (let index = 0; index < 3; index += 1) {
       await page.getByRole('link', { name: 'Beta session' }).click();
       await expect(page.getByText('Beta message')).toBeVisible();
       await page.getByRole('link', { name: 'Alpha session' }).click();
-      await transcript.evaluate((node) => {
-        node.scrollTop = 0;
-      });
-      await expect(firstMessage).toBeVisible();
+      await scrollToFirstMessage();
     }
   });
 
