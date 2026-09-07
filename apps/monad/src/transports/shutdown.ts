@@ -4,6 +4,7 @@ export interface DaemonShutdownDependencies {
   channels: { stop(): Promise<void> };
   meshAgents: { stopAll(): Promise<void> };
   runtime: { stop(): Promise<void> };
+  observability: { stop(): Promise<void> };
 }
 
 export function createDaemonShutdown(dependencies: DaemonShutdownDependencies): () => Promise<void> {
@@ -18,6 +19,7 @@ export function createDaemonShutdown(dependencies: DaemonShutdownDependencies): 
       // module (owned by `runtime.stop()` below) closes its DB connection.
       await dependencies.meshAgents.stopAll();
       await dependencies.runtime.stop();
+      await dependencies.observability.stop();
     })();
     return stopping;
   };

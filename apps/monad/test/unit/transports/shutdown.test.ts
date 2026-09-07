@@ -9,7 +9,8 @@ test('daemon shutdown releases dependents before the runtime kernel', async () =
     watchers: { closeAll: () => events.push('watchers') },
     channels: { stop: async () => void events.push('channels') },
     meshAgents: { stopAll: async () => void events.push('meshAgents') },
-    runtime: { stop: async () => void events.push('runtime') }
+    runtime: { stop: async () => void events.push('runtime') },
+    observability: { stop: async () => void events.push('observability') }
   });
 
   await shutdown();
@@ -17,7 +18,7 @@ test('daemon shutdown releases dependents before the runtime kernel', async () =
   // meshAgents.stopAll() persists exit state for each live mesh session, so it must run before
   // runtime.stop() closes the store's DB connection — this ordering is the fix for the
   // "Cannot use a closed database" shutdown error mesh sessions used to hit.
-  expect(events).toEqual(['schedule', 'watchers', 'channels', 'meshAgents', 'runtime']);
+  expect(events).toEqual(['schedule', 'watchers', 'channels', 'meshAgents', 'runtime', 'observability']);
 });
 
 test('daemon shutdown coalesces concurrent signal handlers', async () => {
@@ -27,6 +28,7 @@ test('daemon shutdown coalesces concurrent signal handlers', async () => {
     watchers: { closeAll: () => {} },
     channels: { stop: async () => {} },
     meshAgents: { stopAll: async () => {} },
+    observability: { stop: async () => {} },
     runtime: {
       stop: async () => {
         stops += 1;

@@ -13,6 +13,7 @@ import { createAtomPackRediscoverer } from '#/atoms/reload.ts';
 import { createMcpControls } from '#/capabilities/mcp/controls.ts';
 import { createObscuraController } from '#/capabilities/mcp/obscura.ts';
 import { createDaemonHandlers } from '#/handlers/daemon-handlers/index.ts';
+import { shutdownObservability } from '#/infra/observability.ts';
 import { configureDaemonLogging } from '#/runtime/flags.ts';
 import { makeEvent } from '#/services/event-bus.ts';
 import { createMonadixProviderManager } from '#/services/monadix/index.ts';
@@ -299,7 +300,8 @@ export async function startDaemon(opts?: { beforeListen?: (app: App) => void }):
     schedule,
     watchers: watchService,
     channels: channelService,
-    meshAgents: { stopAll: handlers._stopMeshAgents }
+    meshAgents: { stopAll: handlers._stopMeshAgents },
+    observability: { stop: shutdownObservability }
   });
   void handlers.meshAgentSettings
     .refreshCatalog()

@@ -30,6 +30,7 @@ test('transport runtime owns mutable listener bindings and starts config watchin
     watchers: { closeAll: () => events.push('watchers:close') },
     channels: { stop: async () => void events.push('channels:stop') },
     meshAgents: { stopAll: async () => void events.push('meshAgents:stop') },
+    observability: { stop: async () => void events.push('observability:stop') },
     serve: async (options) => {
       expect([options.tlsCert, options.tlsFingerprint]).toEqual([
         { certPath: '/tls/cert', keyPath: '/tls/key' },
@@ -50,6 +51,7 @@ test('transport runtime owns mutable listener bindings and starts config watchin
     'channels:stop',
     'meshAgents:stop',
     'runtime:stop',
+    'observability:stop',
     'served',
     'watching'
   ]);

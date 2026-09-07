@@ -93,6 +93,9 @@ class SessionAwareSpanProcessor extends OpenInferenceBatchSpanProcessor {
 }
 
 let _enabled = false;
+let _contextManager: AsyncLocalStorageContextManager | undefined;
+let _tracerProvider: BasicTracerProvider | undefined;
+let _meterProvider: MeterProvider | undefined;
 
 export function resolveObservabilityEndpoint(opts: { endpoint?: string; developerMode: boolean }): string {
   return opts.endpoint || (opts.developerMode ? 'http://localhost:6006' : '');
@@ -108,7 +111,8 @@ export function initObservability(endpoint: string, version: string): boolean {
 
   // Without an async-context manager the AI SDK's parent span (`ai.streamText`) and its child
   // (`ai.streamText.doStream`) land in separate traces — Bun needs this enabled explicitly.
-  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  _contextManager = new AsyncLocalStorageContextManager().enable();
+  context.setGlobalContextManager(_contextManager);
 
   const resource = resourceFromAttributes({
     [ATTR_SERVICE_NAME]: 'monad-daemon',
@@ -125,6 +129,7 @@ export function initObservability(endpoint: string, version: string): boolean {
     spanProcessors: [new SessionAwareSpanProcessor({ exporter: traceExporter })]
   });
   trace.setGlobalTracerProvider(tracerProvider);
+  _tracerProvider = tracerProvider;
 
   const metricExporter = new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` });
   const meterProvider = new MeterProvider({
@@ -132,9 +137,36 @@ export function initObservability(endpoint: string, version: string): boolean {
     readers: [new PeriodicExportingMetricReader({ exporter: metricExporter, exportIntervalMillis: 30_000 })]
   });
   metrics.setGlobalMeterProvider(meterProvider);
+  _meterProvider = meterProvider;
 
   _enabled = true;
   return true;
+}
+
+export interface ObservabilityShutdownProviders {
+  tracer: Pick<BasicTracerProvider, 'forceFlush' | 'shutdown'>;
+  meter: Pick<MeterProvider, 'forceFlush' | 'shutdown'>;
+}
+
+export async function flushAndShutdownObservability(
+  providers: ObservabilityShutdownProviders,
+  timeoutMillis: number
+): Promise<void> {
+  const options = { timeoutMillis: Math.max(1, Math.trunc(timeoutMillis)) };
+  await Promise.allSettled([providers.tracer.forceFlush(options), providers.meter.forceFlush(options)]);
+  await Promise.allSettled([providers.tracer.shutdown(), providers.meter.shutdown(options)]);
+}
+
+export async function shutdownObservability(timeoutMillis = 5_000): Promise<void> {
+  const tracer = _tracerProvider;
+  const meter = _meterProvider;
+  const contextManager = _contextManager;
+  _enabled = false;
+  _tracerProvider = undefined;
+  _meterProvider = undefined;
+  _contextManager = undefined;
+  if (tracer && meter) await flushAndShutdownObservability({ tracer, meter }, timeoutMillis);
+  contextManager?.disable();
 }
 
 function _isObservabilityEnabled(): boolean {
