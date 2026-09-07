@@ -5,13 +5,14 @@ import { getPaths } from '@monad/environment';
 
 import { t } from '../lib/i18n.ts';
 import { dim, out } from '../lib/output.ts';
+import { configuredLogBackend, readSystemLogs } from '../lib/system-logs.ts';
 
 function logPath(): string {
   return join(getPaths().logs, 'daemon.log');
 }
 
-// Tail the daemon log (the daemon routes its logs to ~/.monad/logs/daemon.log). `-n` controls how
-// many trailing lines to show; `-f` follows the file for new output until interrupted.
+// Read the daemon's active native system-log backend, falling back to daemon.log when unavailable.
+// `-n` controls the trailing records and `-f` follows new output until interrupted.
 export const command: CommandDef = {
   local: true,
   name: 'logs',
@@ -37,6 +38,12 @@ export const command: CommandDef = {
     const follow = flags.follow === true || flags.f === true;
     const nRaw = flags.lines ?? flags.n;
     const n = typeof nRaw === 'number' ? nRaw : nRaw ? Number(nRaw) : 200;
+
+    const paths = getPaths();
+    if ((await configuredLogBackend(paths)) === 'system') {
+      const read = await readSystemLogs({ follow, lines: n });
+      if (read) return;
+    }
 
     const file = Bun.file(logPath());
     if (!(await file.exists())) {

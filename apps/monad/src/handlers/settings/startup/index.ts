@@ -122,10 +122,24 @@ async function removePaths(paths: string[]): Promise<void> {
 }
 
 function defaultDaemonCommand(): string[] {
-  const argv = process.argv.filter((arg) => arg !== '--start-relay');
+  const argv = daemonCommandFromArgv(process.argv);
   const script = argv[1] ?? '';
   if (script.endsWith('/apps/monad/src/main.ts') || script.endsWith('\\apps\\monad\\src\\main.ts')) {
     return [process.execPath, script];
   }
   return [roleExecPath(process.execPath, 'daemon'), 'daemon'];
+}
+
+export function daemonCommandFromArgv(argv: readonly string[]): string[] {
+  const command: string[] = [];
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === '--start-relay' || arg === '--system-log') continue;
+    if (arg === '--log-file') {
+      index += 1;
+      continue;
+    }
+    if (arg !== undefined) command.push(arg);
+  }
+  return command;
 }

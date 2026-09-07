@@ -82,6 +82,14 @@ export function quoteWindowsArg(value: string): string {
   return `"${escapeCmdValue(value)}"`;
 }
 
+export function systemLoggedDaemonCommand(command: readonly string[], fallbackLogPath: string): string[] {
+  const sourceInvocation = command.some(
+    (arg) => arg.endsWith('/apps/monad/src/main.ts') || arg.endsWith('\\apps\\monad\\src\\main.ts')
+  );
+  if (sourceInvocation) return [...command];
+  return [...command, '--system-log', '--log-file', fallbackLogPath];
+}
+
 export function powerShellString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }

@@ -221,7 +221,7 @@ test.describe('System log settings', () => {
 
     await expect(page.getByText('Loading log settings')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Automatic log cleanup' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clear all logs' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clear Monad logs' })).toHaveCount(0);
     api.releaseDeveloperGet();
 
     const input = page.getByRole('spinbutton', { name: 'Retention period' });
@@ -252,7 +252,7 @@ test.describe('System log settings', () => {
 
     await expect(page.getByText('Cannot load log settings. Try again before changing cleanup.')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Automatic log cleanup' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clear all logs' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clear Monad logs' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('spinbutton', { name: 'Retention period' })).toHaveValue('21');
   });
@@ -299,7 +299,7 @@ test.describe('System log settings', () => {
     await expect(page.getByText('Loading log settings')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Automatic log cleanup' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Save cleanup policy' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clear all logs' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clear Monad logs' })).toHaveCount(0);
     expect(api.previews()).toEqual([]);
     expect(api.updates()).toEqual([]);
     expect(api.clearCalls()).toBe(0);
@@ -318,7 +318,7 @@ test.describe('System log settings', () => {
 
     await expect(page.getByText('Cannot load log settings. Try again before changing cleanup.')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Automatic log cleanup' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clear all logs' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clear Monad logs' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Try again' }).click();
 
     const input = page.getByRole('spinbutton', { name: 'Retention period' });
@@ -428,12 +428,12 @@ test.describe('System log settings', () => {
     const api = await installSystemLogSettingsApiMock(page, { developerMode: true });
     await page.goto('/settings/system');
 
-    await expect(page.getByRole('button', { name: 'Clear all logs' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear Monad logs' })).toBeVisible();
     api.setDeveloperMode(false);
     await page.reload();
 
     // presence-ok: refreshing developer settings hides clear action after developer mode is disabled
-    await expect(page.getByRole('button', { name: 'Clear all logs' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clear Monad logs' })).toHaveCount(0);
   });
 
   test('clear-all requires confirmation before invoking the operation', async ({ page }) => {
@@ -443,11 +443,11 @@ test.describe('System log settings', () => {
     });
     await page.goto('/settings/system');
 
-    await page.getByRole('button', { name: 'Clear all logs' }).click();
+    await page.getByRole('button', { name: 'Clear Monad logs' }).click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
     expect(api.clearCalls()).toBe(0);
 
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Clear all logs' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Clear Monad logs' }).click();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     expect(api.clearCalls()).toBe(1);
   });

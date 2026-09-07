@@ -14,8 +14,16 @@ import { z } from 'zod';
 
 import { emitDeveloperRecord, hasDeveloperRecordSubscribers } from './developer.ts';
 import { isLogColorEnabled, stripAnsi } from './format.ts';
-import { getLogFile, getLoggerConfig, getLoggerConfigVersion, getLogLevel, getLogStderr } from './level.ts';
+import {
+  getLogFile,
+  getLoggerConfig,
+  getLoggerConfigVersion,
+  getLogLevel,
+  getLogStderr,
+  getSystemLog
+} from './level.ts';
 import { debugLogPath, developerLogFileName } from './log-files.ts';
+import { formatSystemLogLine, systemLogWriterArgv } from './system-log.ts';
 
 type PinoLevel = pino.Level | 'silent';
 type StreamEntry = { level: pino.Level; stream: pino.DestinationStream };
@@ -96,21 +104,72 @@ export function setDeveloperLogTransport(opts: { enabled: boolean; dir: string }
 // regardless of timing; appendFileSync also sidesteps sonic-boom, which silently drops writes inside a
 // `bun build --compile` binary, and survives a hard kill of the detached daemon (no buffered tail).
 let ensuredLogDir: string | undefined;
+let systemLogWriter: ReturnType<typeof Bun.spawn> | null | undefined;
+let systemLogWriterKey: string | undefined;
+
+function writeFileOrStderr(file: string | undefined, line: string): void {
+  if (!file) {
+    process.stderr.write(line);
+    return;
+  }
+  try {
+    if (ensuredLogDir !== file) {
+      mkdirSync(dirname(file), { recursive: true });
+      ensuredLogDir = file;
+    }
+    appendFileSync(file, line);
+  } catch {
+    process.stderr.write(line);
+  }
+}
+
+function writeSystemLog(line: string): boolean {
+  const config = getSystemLog();
+  if (!config) return false;
+  const key = `${process.platform}:${config.identifier}`;
+  if (systemLogWriterKey !== key) {
+    if (systemLogWriter?.stdin && typeof systemLogWriter.stdin !== 'number') void systemLogWriter.stdin.end();
+    systemLogWriter = undefined;
+    systemLogWriterKey = key;
+  }
+  if (systemLogWriter === undefined) {
+    const argv = systemLogWriterArgv(process.platform, config.identifier);
+    if (!argv) {
+      systemLogWriter = null;
+      return false;
+    }
+    try {
+      systemLogWriter = Bun.spawn(argv, { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
+      systemLogWriter.unref();
+      const writer = systemLogWriter;
+      void writer.exited.then(() => {
+        if (systemLogWriter === writer) systemLogWriter = null;
+      });
+    } catch {
+      systemLogWriter = null;
+      return false;
+    }
+  }
+  if (!systemLogWriter || systemLogWriter.stdin === undefined || typeof systemLogWriter.stdin === 'number')
+    return false;
+  try {
+    systemLogWriter.stdin.write(formatSystemLogLine(process.platform, config.identifier, line));
+    return true;
+  } catch {
+    systemLogWriter = null;
+    return false;
+  }
+}
+
 const primaryProductionStream: pino.DestinationStream = {
   write(line: string) {
-    const file = getLogFile();
-    if (file) {
+    if (writeSystemLog(line)) return;
+    const systemLog = getSystemLog();
+    const file = systemLog?.fallbackPath ?? getLogFile();
+    if (file || systemLog) {
       // Logging is best-effort: a full disk / read-only dir / perms change must not turn a log line
       // into a synchronous throw at an arbitrary call site (or crash the daemon). Fall back to stderr.
-      try {
-        if (ensuredLogDir !== file) {
-          mkdirSync(dirname(file), { recursive: true });
-          ensuredLogDir = file;
-        }
-        appendFileSync(file, line);
-      } catch {
-        process.stderr.write(line);
-      }
+      writeFileOrStderr(file, line);
       return;
     }
     (getLogStderr() ? process.stderr : process.stdout).write(line);
@@ -179,18 +238,25 @@ function buildLogger(name?: string, context?: Record<string, unknown>): Logger {
     return asLogger(Object.keys(bindings).length > 0 ? base.child(bindings) : base);
   }
 
-  // Production: info+ → stdout (NDJSON) / stderr / a log file (resolved per-write), debug+ → temp file
+  // Production: info+ goes to the selected primary sink. File mode retains a debug file; system-log
+  // mode sends the configured level directly to the OS and does not create that extra local copy.
   const effectiveLevel: PinoLevel = LOG_LEVEL_OVERRIDE ?? 'info';
+  const systemLog = getSystemLog();
   const streams = pino.multistream(
     [
       {
-        level: effectiveLevel === 'silent' ? 'silent' : ('info' as pino.Level),
+        level:
+          effectiveLevel === 'silent' ? 'silent' : systemLog ? (effectiveLevel as pino.Level) : ('info' as pino.Level),
         stream: primaryProductionStream
       },
-      {
-        level: 'debug' as pino.Level,
-        stream: pino.destination({ dest: debugLogPath, sync: false, append: true })
-      },
+      ...(systemLog
+        ? []
+        : [
+            {
+              level: 'debug' as pino.Level,
+              stream: pino.destination({ dest: debugLogPath, sync: false, append: true })
+            }
+          ]),
       {
         level: 'debug' as pino.Level,
         stream: developerStream

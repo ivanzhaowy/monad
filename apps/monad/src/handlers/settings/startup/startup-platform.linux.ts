@@ -3,7 +3,7 @@ import type { StartupPlatform, StartupPlatformModule } from './startup-platform-
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { quoteDesktop, quoteShell, startupIconPath } from './startup-platform-common.ts';
+import { quoteDesktop, quoteShell, startupIconPath, systemLoggedDaemonCommand } from './startup-platform-common.ts';
 
 const platform: StartupPlatform = {
   platform: 'linux',
@@ -18,7 +18,8 @@ const platform: StartupPlatform = {
   },
   async write(target, context) {
     await mkdir(dirname(target.path), { recursive: true });
-    const shellCommand = `MONAD_HOME=${quoteShell(context.monadHome)} exec ${context.command.map(quoteShell).join(' ')} >> ${quoteShell(context.logPath)} 2>&1`;
+    const command = systemLoggedDaemonCommand(context.command, context.logPath);
+    const shellCommand = `MONAD_HOME=${quoteShell(context.monadHome)} exec ${command.map(quoteShell).join(' ')} >> ${quoteShell(context.logPath)} 2>&1`;
     const content = `[Desktop Entry]
 Type=Application
 Name=${context.identity.name}

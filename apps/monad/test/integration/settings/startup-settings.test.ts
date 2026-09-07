@@ -60,6 +60,7 @@ test('macOS startup setting writes and removes a LaunchAgent', async () => {
   const launcher = await readFile(join(dir, '.monad', 'startup', 'Monad.app', 'Contents', 'MacOS', 'Monad'), 'utf8');
   expect(launcher).toContain('/Applications/Monad.app/Contents/MacOS/monad');
   expect(launcher).toContain(join(dir, '.monad', 'logs', 'startup.log'));
+  expect(launcher).toContain("'--system-log' '--log-file'");
 
   expect((await mod.setStartupSettings({ enabled: false })).enabled).toBe(false);
   expect(await mod.getStartupSettings()).toMatchObject({ enabled: false, supported: true });
@@ -258,6 +259,7 @@ test('Linux startup setting writes and removes an XDG autostart desktop file', a
 
   const desktop = await readFile(join(dir, '.config', 'autostart', 'monad.desktop'), 'utf8');
   expect(desktop).toContain('Name=Monad');
+  expect(desktop).toContain("'--system-log' '--log-file'");
 
   const devMod = createStartupSettingsModule({
     platform: 'linux',

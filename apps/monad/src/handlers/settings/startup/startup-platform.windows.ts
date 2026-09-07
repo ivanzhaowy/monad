@@ -9,6 +9,7 @@ import {
   powerShellString,
   quoteWindowsArg,
   startupIconPath,
+  systemLoggedDaemonCommand,
   type WindowsStartupShortcut
 } from './startup-platform-common.ts';
 
@@ -77,7 +78,8 @@ async function writeShortcut(shortcut: WindowsStartupShortcut): Promise<void> {
 }
 
 function renderScript(shortcut: WindowsStartupShortcut): string {
-  const commandLine = `set "MONAD_HOME=${escapeCmdValue(shortcut.monadHome)}" && ${shortcut.command.map(quoteWindowsArg).join(' ')} >> "${escapeCmdValue(shortcut.logPath)}" 2>&1`;
+  const command = systemLoggedDaemonCommand(shortcut.command, shortcut.logPath);
+  const commandLine = `set "MONAD_HOME=${escapeCmdValue(shortcut.monadHome)}" && ${command.map(quoteWindowsArg).join(' ')} >> "${escapeCmdValue(shortcut.logPath)}" 2>&1`;
   return `$shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut(${powerShellString(shortcut.path)})
 $shortcut.TargetPath = "$env:ComSpec"

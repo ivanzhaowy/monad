@@ -13,7 +13,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./log-files": "./src/log-files.ts"
+    "./log-files": "./src/log-files.ts",
+    "./system-log": "./src/system-log.ts"
   },
   "imports": {
     "#platform-sink": {

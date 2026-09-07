@@ -1,7 +1,7 @@
 // Must be imported before pino loads — zero dependencies, so it's safe to call
 // setLogLevel() at process startup before any dynamic import triggers logger init.
 
-import type { LoggerConfig, LogLevelOverride } from './types.ts';
+import type { LoggerConfig, LogLevelOverride, SystemLogConfig } from './types.ts';
 
 export type { LogLevelOverride };
 
@@ -47,6 +47,7 @@ export function getLogStderr(): boolean {
 // relays, and the daemon owns writing its own daemon.log — which, unlike the parent redirecting the
 // child's stderr fd, works for a detached child on Windows too. Set before the first log call.
 let _logFile: string | undefined;
+let _systemLog: SystemLogConfig | undefined;
 
 export function setLogFile(path: string | undefined): void {
   _logFile = path;
@@ -54,4 +55,12 @@ export function setLogFile(path: string | undefined): void {
 
 export function getLogFile(): string | undefined {
   return _logFile;
+}
+
+export function setSystemLog(config: SystemLogConfig | undefined): void {
+  _systemLog = config;
+}
+
+export function getSystemLog(): SystemLogConfig | undefined {
+  return _systemLog;
 }

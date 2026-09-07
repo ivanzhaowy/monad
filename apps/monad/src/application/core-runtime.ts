@@ -19,7 +19,9 @@ import { createHomeConfigSource } from '#/config/source.ts';
 import { WatchService } from '#/infra/watch-service.ts';
 import { InteractionService } from '#/interactions/service.ts';
 import { createDaemonModules, createDaemonRuntime } from '#/runtime/create.ts';
+import { daemonLogBackendFromArgv } from '#/runtime/flags.ts';
 import { configureDeveloperLogTransport } from '#/services/developer-log.ts';
+import { recordLogBackend } from '#/services/log-backend.ts';
 import { LOG_MAINTENANCE_MODULE_ID } from '#/services/log-maintenance/lifecycle.ts';
 import { recoverAgentCreateTransactions } from '#/store/home/agent-create-transaction.ts';
 import { createDataLayer } from '#/store/lifecycle.ts';
@@ -105,6 +107,9 @@ export async function createCoreRuntime(preflight: DaemonPreflight, logger: Logg
     }
   });
   const initial = await ConfigManager.load(configSource);
+  if (!(await recordLogBackend(paths, daemonLogBackendFromArgv()))) {
+    logger.warn('monad: could not record the active log backend');
+  }
   await recoverAgentCreateTransactions(paths.agents, initial.cfg.agent.agents);
   const { cfg, auth: startupAuthValue } = initial;
   const startupAuth = startupAuthValue ?? undefined;

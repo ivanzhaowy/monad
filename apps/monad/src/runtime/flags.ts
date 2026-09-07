@@ -1,6 +1,9 @@
 import type { LogLevelOverride } from '@monad/logger';
 
-import { setLogFile, setLogLevel, setLogStderr } from '@monad/logger';
+import { setLogFile, setLogLevel, setLogStderr, setSystemLog } from '@monad/logger';
+import { MONAD_SYSTEM_LOG_IDENTIFIER } from '@monad/logger/system-log';
+
+export type DaemonLogBackend = 'console' | 'file' | 'system';
 
 export interface DaemonRuntimeFlags {
   stdioMode: boolean;
@@ -11,8 +14,12 @@ export interface DaemonRuntimeFlags {
 }
 
 export function configureDaemonLogging(): void {
+  const systemLog = process.argv.includes('--system-log');
   const stdoutDetachable =
-    process.argv.includes('--stdio') || process.argv.includes('--acp') || process.argv.includes('--start-relay');
+    process.argv.includes('--stdio') ||
+    process.argv.includes('--acp') ||
+    process.argv.includes('--start-relay') ||
+    systemLog;
 
   if (stdoutDetachable) {
     setLogStderr(true);
@@ -23,17 +30,26 @@ export function configureDaemonLogging(): void {
     process.on('SIGPIPE', () => {});
   }
 
-  // `monad start` detaches the daemon and passes --log-file so the daemon writes its own daemon.log
-  // directly, rather than relying on the parent redirecting the child's stderr fd — which a detached
-  // child does not inherit on Windows. In --stdio/--acp the host reads stderr, so no file is set.
+  // Installed release daemons request the native system sink and retain --log-file only as a
+  // best-effort fallback. Source, stdio, and ACP modes keep their existing console/file contracts.
   const logFileIdx = process.argv.indexOf('--log-file');
   const logFile = logFileIdx !== -1 ? process.argv[logFileIdx + 1] : undefined;
-  if (logFile && process.argv.includes('--start-relay')) setLogFile(logFile);
+  if (systemLog) {
+    setSystemLog({ identifier: MONAD_SYSTEM_LOG_IDENTIFIER, fallbackPath: logFile });
+  } else if (logFile && process.argv.includes('--start-relay')) {
+    setLogFile(logFile);
+  }
 
   const logIdx = process.argv.indexOf('--log');
   const logOverride = logIdx !== -1 ? (process.argv[logIdx + 1] as LogLevelOverride) : undefined;
   if (logOverride) setLogLevel(logOverride);
   else if (process.argv.includes('--debug')) setLogLevel('debug');
+}
+
+export function daemonLogBackendFromArgv(argv: readonly string[] = process.argv): DaemonLogBackend {
+  if (argv.includes('--system-log')) return 'system';
+  if (argv.includes('--log-file')) return 'file';
+  return 'console';
 }
 
 export function readDaemonRuntimeFlags(): DaemonRuntimeFlags {

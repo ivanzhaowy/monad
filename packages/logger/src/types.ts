@@ -80,6 +80,11 @@ export interface LoggerConfig {
   destinations?: readonly LogDestination[];
 }
 
+export interface SystemLogConfig {
+  identifier: string;
+  fallbackPath?: string;
+}
+
 // The platform contract each sink fulfils (createLogger + setDeveloperLogTransport) is enforced
 // structurally: index.ts re-exports both from the `#platform-sink` conditional import, so a sink
 // missing either fails to compile — no explicit interface needed.

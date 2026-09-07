@@ -5,7 +5,7 @@ import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { escapeXml, quoteShell, startupIconPath } from './startup-platform-common.ts';
+import { escapeXml, quoteShell, startupIconPath, systemLoggedDaemonCommand } from './startup-platform-common.ts';
 
 const MACOS_LABEL = 'ai.monad.daemon';
 
@@ -126,9 +126,10 @@ function renderInfoPlist(
 }
 
 function renderLauncher(context: Parameters<StartupPlatform['write']>[1]): string {
+  const command = systemLoggedDaemonCommand(context.command, context.logPath);
   return `#!/bin/sh
 export MONAD_HOME=${quoteShell(context.monadHome)}
-exec ${context.command.map(quoteShell).join(' ')} >> ${quoteShell(context.logPath)} 2>&1
+exec ${command.map(quoteShell).join(' ')} >> ${quoteShell(context.logPath)} 2>&1
 `;
 }
 

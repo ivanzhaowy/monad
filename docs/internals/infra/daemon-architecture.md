@@ -38,6 +38,17 @@ The user-visible result: the daemon becomes reachable, clients can send
 sessions, and edits to configuration or installed extensions apply without a
 restart where the owning module supports reload.
 
+Installed release daemons send their structured operational records to the host system log:
+Unified Logging on macOS, the journal/syslog path on Linux, and Windows Event Log on Windows.
+`monad logs` selects the matching native reader from the daemon's runtime backend marker. If the
+native writer or reader is unavailable, it falls back to the bounded `daemon.log` path. Source
+development and protocol-owned stdout modes retain their console/file behavior.
+
+System logs are not Monad business state. Durable session events remain in the store, while
+Developer Mode may additionally persist bounded session/channel JSONL and replay artifacts. The
+System settings retention and clear actions affect only those Monad-managed files, never the
+operating system's global log retention.
+
 ```mermaid
 flowchart TD
   Start["Monad daemon starts"] --> Preflight["Preflight: flags, paths, singleton, logging"]

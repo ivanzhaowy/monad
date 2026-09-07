@@ -205,12 +205,11 @@ export async function startDaemon(options: DaemonLifecycleOptions = {}): Promise
   // Release: the compiled binary handles all subcommands — spawn self with 'daemon'.
   const devEntry = resolve(import.meta.dir, '../../../monad/src/main.ts');
   const isDevEntry = isSourceCliInvocation() && (await Bun.file(devEntry).exists());
-  // --start-relay tells the daemon to emit its banner/ready-info to stdout for relay
-  // to the user, and to route logs to stderr (daemon.log) so stdout stays clean.
-  // Pass --log-file so the daemon writes daemon.log itself (see configureDaemonLogging). The dev
-  // spawn also redirects native/pre-logger stderr there; release supervisors persist independently
-  // and their daemon child owns the log file on every platform.
-  const relayArgs = ['--start-relay', '--log-file', logPath];
+  // --start-relay tells the daemon to emit its banner/ready-info to stdout for relay while keeping
+  // structured diagnostics off that protocol-like startup stream.
+  // Release daemons send structured records to the native system log. --log-file remains a startup
+  // fallback when the native sink is unavailable; source development keeps the file-first path.
+  const relayArgs = ['--start-relay', ...(isDevEntry ? [] : ['--system-log']), '--log-file', logPath];
   if (isDevEntry) {
     const logFd = openSync(logPath, 'a');
     const proc = Bun.spawn(['bun', devEntry, ...relayArgs], {
@@ -341,12 +340,15 @@ export async function runDaemonSupervisor(): Promise<void> {
 
   while (!stopping) {
     const logFd = openSync(logPath, 'a');
-    child = Bun.spawn([roleExecPath(process.execPath, 'daemon'), 'daemon', '--start-relay', '--log-file', logPath], {
-      stdin: 'ignore',
-      stdout: daemonSupervisorChildStdout(readyOnce),
-      stderr: logFd,
-      env: { ...Bun.env, MONAD_SUPERVISOR_PID: String(process.pid) }
-    });
+    child = Bun.spawn(
+      [roleExecPath(process.execPath, 'daemon'), 'daemon', '--start-relay', '--system-log', '--log-file', logPath],
+      {
+        stdin: 'ignore',
+        stdout: daemonSupervisorChildStdout(readyOnce),
+        stderr: logFd,
+        env: { ...Bun.env, MONAD_SUPERVISOR_PID: String(process.pid) }
+      }
+    );
     closeSync(logFd);
     const startupOutput = child.stdout instanceof ReadableStream ? forwardStartupOutput(child.stdout) : null;
     supervisorLog(logPath, 'daemon supervisor started child', { childPid: child.pid }, 30);
@@ -475,7 +477,7 @@ async function relayUntilReady(
   let ready = false;
   let startupComplete = false;
   while (Date.now() < deadline) {
-    if (!isAlive(pid)) break; // crashed during startup — the reason is now in daemon.log
+    if (!isAlive(pid)) break; // crashed during startup — `monad logs` selects the available evidence
     const result = await Promise.race([completion, Bun.sleep(150).then(() => undefined)]);
     if (result) {
       startupComplete = result.complete;
