@@ -508,14 +508,16 @@ export const EVENT_TABLE = Object.fromEntries(
   Object.entries(EVENT_DEFINITIONS).map(([type, definition]) => [type, definition.schema])
 ) as EventTable;
 
-export const eventSchema = eventEnvelopeSchema.transform((event, ctx): Event => {
-  const payload = EVENT_TABLE[event.type].safeParse(event.payload);
-  if (!payload.success) {
-    for (const issue of payload.error.issues) ctx.addIssue({ ...issue, path: ['payload', ...issue.path] });
-    return z.NEVER;
-  }
-  return { ...event, payload: payload.data };
-});
+export const eventSchema = z.compile(
+  eventEnvelopeSchema.transform((event, ctx): Event => {
+    const payload = EVENT_TABLE[event.type].safeParse(event.payload);
+    if (!payload.success) {
+      for (const issue of payload.error.issues) ctx.addIssue({ ...issue, path: ['payload', ...issue.path] });
+      return z.NEVER;
+    }
+    return { ...event, payload: payload.data };
+  })
+);
 
 export function eventDefinition<T extends EventType>(type: T): EventDefinitions[T] {
   return EVENT_DEFINITIONS[type];
